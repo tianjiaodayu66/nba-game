@@ -79,8 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;b
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const TEAMS=["凯尔特人","篮网","尼克斯","七十六人","猛 ATT".slice(0,2),"公牛","骑士","活塞","步行者","雄鹿","热火","魔术","老鹰","黄蜂","奇才","掘金","森林狼","雷霆","开拓者","爵士","勇士","快船","湖人","太阳","国王","独行侠","火箭","灰熊","鹈鹕","马刺"];
-TEAMS[4]="猛龙";
+const TEAMS=["凯尔特人","篮网","尼克斯","七十六人","猛龙","公牛","骑士","活塞","步行者","雄鹿","热火","魔术","老鹰","黄蜂","奇才","掘金","森林狼","雷霆","开拓者","爵士","勇士","快船","湖人","太阳","国王","独行侠","火箭","灰熊","鹈鹕","马刺"];
 const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投篮:["三分","中距离","罚球","上篮","抛投","背身"],组织:["传球","组织","挡拆","突破","无球","决策"],防守:["单防","协防","护框","抢断","盖帽","篮板"]};
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
 铁律：不做爽文，会打铁失误被帽被按板凳受伤被交易亏钱；一次只推进一个决策节点，等玩家输入；比赛按回合打，玩家在场至少十二个关键回合，垃圾时间要标注快进；真实球队与球员用中文名，不确定的号码数据合同标注待核实，不许编造；世界是活的，每比赛日给其他场次与排名变化；场外每一笔钱记账并影响比赛；NPC没有上帝视角不能出戏，只知道亲眼见、听人说与传闻，不知道面板数值、隐藏物品、玩家想法、作弊与未来剧情，性格一致，态度变化要有具体原因；队友对手要有具体动作台词数据情绪，赛后有评分与球迷媒体反馈。
@@ -91,6 +90,12 @@ let config=load("nba_config",{base:"",key:"",model:"",path:"/chat/completions",t
 let settings=load("nba_settings",{prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5});
 let searchCfg=load("nba_search",{on:true,mode:"model",provider:"keenable",key:""});if(!searchCfg.mode)searchCfg.mode="model";
 let slot=+localStorage.getItem("nba_slot")||1, state=null, generating=false, models=load("nba_models",[]);
+config={base:"",key:"",model:"",path:"/chat/completions",temp:0.85,max:4000,...(config&&typeof config==="object"?config:{})};
+settings={prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5,...(settings&&typeof settings==="object"?settings:{})};
+if(typeof settings.prompt!=="string"||!settings.prompt)settings.prompt=DEF_PROMPT;
+if(typeof settings.template!=="string"||!settings.template)settings.template=DEF_TEMPLATE;
+searchCfg={on:true,mode:"model",provider:"keenable",key:"",...(searchCfg&&typeof searchCfg==="object"?searchCfg:{})};
+models=Array.isArray(models)?models.filter(m=>m!=null).map(String):[];
 function load(k,d){try{const f=window.AndroidSave&&AndroidSave.load(k);if(f)return JSON.parse(f)}catch(e){} try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function saveKey(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){} try{window.AndroidSave&&AndroidSave.save(k,JSON.stringify(v))}catch(e){}}
 const CN={nba_config:"接口配置",nba_settings:"提示词设置",nba_search:"联网搜索",nba_models:"模型列表"};
@@ -108,6 +113,9 @@ if(s&&s.created===undefined){const preset=s.profile&&s.profile.name==="林澈"&&
 if(preset)s=null;else if(s.profile&&s.profile.name)s.created=true}
 s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
 ["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});
+s.story=s.story.filter(g=>g&&typeof g==="object").map(g=>({...g,role:g.role==="me"?"me":"ai",text:String(g.text??g.content??"")}));
+s.finance=s.finance.filter(f=>f&&typeof f==="object").map(f=>({label:String(f.label??f.name??"流水"),amount:Number(f.amount??f.value)||0}));
+["moves","inventory","characters","relations","schedule","standings"].forEach(k=>{s[k]=s[k].filter(x=>x&&typeof x==="object")});
 s.choices=normChoices(s.choices);if(s.choices.length<2){const last=[...s.story].reverse().find(g=>g.role==="ai");const ex=last?extractChoices(last.text):[];if(ex.length)s.choices=ex}
 if(s.created&&!s.choices.length)s.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:s.profile.agent?"联系经纪人":"处理合同事务"}];return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
@@ -133,13 +141,13 @@ function diceHtml(d){if(!d)return"";const ok=d.roll<=d.successRate;return `<div 
 <div class="track"><i style="width:${d.successRate}%"></i><em style="left:${Math.min(98,d.roll)}%"></em></div><div class="muted">${esc(d.label||"")}</div></div>`}
 function renderStory(){const tg=$("#searchToggle");if(tg){const every=searchCfg.mode==="every";tg.textContent=every?"联网搜索：每回合开":"联网搜索：模型需要时";tg.setAttribute("aria-pressed",every);tg.style.borderColor=every?"#3bb273":"#22314d";tg.style.color=every?"#3bb273":"#e8eef9";
 $("#searchModeNote").textContent=every?"已开启：每个回合都会先联网搜索，再生成剧情。":"已关闭每回合搜索：只有模型判断需要最新信息时，才会自动联网。"}
-const el=$("#story");const start=Math.max(0,state.story.length-30);
-el.innerHTML=(!state.created?`<div class="card" style="border-color:#e6c36b"><h3>还没有角色</h3><div class="muted">先捏人并选择经纪人，才能开始选秀剧情。</div><button class="btn" style="margin-top:10px" onclick="openCreate()">开始捏人</button></div>`:"")+(start?`<div class="muted">较早剧情已折叠，共${state.story.length}段</div>`:"")+state.story.slice(start).map((g,i)=>{const idx=start+i;
+const el=$("#story");if(!Array.isArray(state.story))state.story=[];const start=Math.max(0,state.story.length-30);
+el.innerHTML=(!state.created?`<div class="card" style="border-color:#e6c36b"><h3>还没有角色</h3><div class="muted">先捏人并选择经纪人，才能开始选秀剧情。</div><button class="btn" style="margin-top:10px" onclick="openCreate()">开始捏人</button></div>`:"")+(start?`<div class="muted">较早剧情已折叠，共${state.story.length}段</div>`:"")+(Array.isArray(state.story)?state.story:[]).slice(start).map((g,i)=>{const idx=start+i;
 return `<div class="seg ${g.role==="me"?"me":""}" data-i="${idx}"><div class="story">${esc(stripMd(g.text))}</div>${g.dice?diceHtml(g.dice):""}
 <div class="tools"><button data-act="edit" data-i="${idx}">✎ 编辑${g.role==="me"?"行动":"剧情"}</button>${g.role==="ai"?`<button data-act="regen" data-i="${idx}">↻ 重新生成</button>`:""}</div></div>`}).join("");
 state.choices=normChoices(state.choices);if(state.choices.length<2){const last=[...state.story].reverse().find(g=>g.role==="ai");const ex=last?extractChoices(last.text):[];if(ex.length)state.choices=ex}
 if(state.created&&!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:state.profile.agent?"联系经纪人":"处理合同事务"}];
-$("#choices").innerHTML=state.choices.slice(0,4).map((c,i)=>`<button class="choice" data-choice="${i}">${"ABCD"[i]}. ${esc(stripMd(c.text))}${c.tag?`<span class="tag">${esc(stripMd(c.tag))}</span>`:""}</button>`).join("");
+$("#choices").innerHTML=(Array.isArray(state.choices)?state.choices:[]).slice(0,4).map((c,i)=>`<button class="choice" data-choice="${i}">${"ABCD"[i]}. ${esc(stripMd(c.text))}${c.tag?`<span class="tag">${esc(stripMd(c.tag))}</span>`:""}</button>`).join("");
 $("#chips").innerHTML=["查看面板","查看财务","查看赛程","查看关系","存档","回退","跳过垃圾时间","捏人"].map(c=>`<button class="chip" data-chip="${c}">${c}</button>`).join("");
 bindStory()}
 function radar(){const dims=Object.entries(ATTRS).map(([g,ks])=>[g,ks.reduce((a,k)=>a+(state.attributes[k]||0),0)/ks.length]);
@@ -162,11 +170,11 @@ function renderMoves(){$("#moves").innerHTML=`<div class="card"><h3>招式熟练
 state.moves.filter(m=>m.group===g).map(m=>`<div class="move"><div class="attr" style="border:0"><span>${esc(m.name)} <span class="muted">${esc(m.source||"")}</span></span><b>${moveGrade(m.level)} <span class="num">${m.level}</span></b></div><div class="bar"><i style="width:${m.level}%"></i></div></div>`).join("")).join("")}</div>`}
 function renderLeague(){$("#league").innerHTML=`
 <div class="card"><h3>财务</h3><div class="attr"><span>现金存款</span><b class="num">$${Number(state.stats.cash).toLocaleString()}</b></div>
-${state.finance.slice(-12).reverse().map(f=>`<div class="attr"><span>${esc(f.label)}</span><b class="num" style="color:${f.amount>=0?"#3bb273":"#e4483f"}">${f.amount>=0?"+":""}${f.amount}</b></div>`).join("")}</div>
+${(Array.isArray(state.finance)?state.finance:[]).slice(-12).reverse().map(f=>`<div class="attr"><span>${esc(f.label)}</span><b class="num" style="color:${f.amount>=0?"#3bb273":"#e4483f"}">${f.amount>=0?"+":""}${f.amount}</b></div>`).join("")}</div>
 <div class="card"><h3>赛程</h3>${state.schedule.map(s=>`<div class="attr"><span>${esc(s.date)} 对 ${esc(s.opp)}</span><span class="muted">${esc(s.note||"")}</span></div>`).join("")}</div>
 <div class="card"><h3>关系舆论</h3>${state.relations.map(r=>`<div class="move"><div class="attr" style="border:0"><span>${esc(r.name)}</span><b class="num">${r.value}</b></div><div class="bar"><i style="width:${(r.value+100)/2}%"></i></div></div>`).join("")}</div>
 <div class="card"><h3>联盟三十队排名</h3><table><tr><th>球队</th><th>胜</th><th>负</th></tr>${[...state.standings].sort((a,b)=>b.w-a.w).map(t=>`<tr><td>${esc(t.team)}</td><td class="num">${t.w}</td><td class="num">${t.l}</td></tr>`).join("")}</table></div>`}
-function mic(name){const n=name.toLowerCase();const map=[["deepseek","D","#4d6bfe"],["qwen","Q","#6c3ce9"],["gpt","G","#10a37f"],["claude","C","#d97757"],["gemini","G","#4285f4"],["llama","L","#0082fb"],["mistral","M","#ff7000"],["nvidia","N","#76b900"],["glm","Z","#3859ff"],["kimi","K","#111"],["auto","A","#c8772c"]];
+function mic(name){name=String(name??"");const n=name.toLowerCase();const map=[["deepseek","D","#4d6bfe"],["qwen","Q","#6c3ce9"],["gpt","G","#10a37f"],["claude","C","#d97757"],["gemini","G","#4285f4"],["llama","L","#0082fb"],["mistral","M","#ff7000"],["nvidia","N","#76b900"],["glm","Z","#3859ff"],["kimi","K","#111"],["auto","A","#c8772c"]];
 for(const[k,l,c]of map)if(n.includes(k))return[l,c];return[(name[0]||"?").toUpperCase(),"#3d5878"]}
 function renderSettings(){$("#settings").innerHTML=`
 <div class="card"><h3>接口配置（输入自动保存）</h3>
@@ -174,7 +182,7 @@ function renderSettings(){$("#settings").innerHTML=`
 <label>密钥</label><input id="cfgKey" type="password" value="${esc(config.key)}">
 <label>当前模型</label><input id="cfgModel" value="${esc(config.model)}">
 <div class="row"><button class="btn2" onclick="fetchModels()">获取模型列表</button><button class="btn2" onclick="testApi()">测试连接</button></div>
-<div id="apiMsg" class="muted" style="white-space:pre-wrap;word-break:break-all;margin:8px 0">${esc(window.__apiMsg||"")}</div><div id="modelList">${models.slice(0,30).map(m=>{const[l,c]=mic(m);return `<button class="model ${m===config.model?"on":""}" data-model="${esc(m)}"><span class="mic" style="background:${c}">${l}</span><span>${esc(m)}</span></button>`}).join("")}</div></div>
+<div id="apiMsg" class="muted" style="white-space:pre-wrap;word-break:break-all;margin:8px 0">${esc(window.__apiMsg||"")}</div><div id="modelList">${(Array.isArray(models)?models:[]).slice(0,30).map(m=>{const[l,c]=mic(m);return `<button class="model ${m===config.model?"on":""}" data-model="${esc(m)}"><span class="mic" style="background:${c}">${l}</span><span>${esc(m)}</span></button>`}).join("")}</div></div>
 <div class="card"><h3>提示词 / 模板 / 正则 / 作弊器</h3>
 <label>系统提示词</label><textarea id="setPrompt" rows="7">${esc(settings.prompt)}</textarea>
 <label>消息模板（可用 {{state}} {{action}}）</label><textarea id="setTpl" rows="3">${esc(settings.template)}</textarea>
@@ -301,7 +309,7 @@ async function webSearch(q){if(searchCache[q]&&Date.now()-searchCache[q].t<60000
 try{const r=await nativeReq("https://api.keenable.ai/v1/search/public",{method:"POST",headers:{"Content-Type":"application/json","X-Keenable-Title":"NBA生涯模拟"},body:JSON.stringify({query:q})});
 const v=String(r.body||"").slice(0,3500);searchCache[q]={t:Date.now(),v};return v}catch(e){return""}}
 async function testSearch(){toast("搜索中…");const v=await webSearch("NBA最新消息");toast(v?"联网搜索正常":"搜索失败")}
-function stateText(){return JSON.stringify({profile:state.profile,stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,characters:state.characters,relations:state.relations,finance:state.finance.slice(-20),schedule:state.schedule,standings:state.standings,match:state.match,time:state.time,season:state.season,record:state.record,memory:state.memory})}
+function stateText(){return JSON.stringify({profile:state.profile,stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,characters:state.characters,relations:state.relations,finance:(Array.isArray(state.finance)?state.finance:[]).slice(-20),schedule:state.schedule,standings:state.standings,match:state.match,time:state.time,season:state.season,record:state.record,memory:state.memory})}
 function stripMd(t){return String(t??"").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/__([^_]+)__/g,"$1").replace(/\*\*/g,"").replace(/^#{1,6}\s+/gm,"").replace(/`([^`]+)`/g,"$1")}
 function choiceText(c){if(typeof c==="string")return c;if(!c||typeof c!=="object")return"";return c.text||c.label||c.action||c.title||c.option||c.content||c.name||c.value||""}
 function normChoices(list){const out=[],seen=new Set();(Array.isArray(list)?list:[]).forEach(c=>{let text=stripMd(choiceText(c)).replace(/^\s*(?:[-*•]\s*)?(?:选项\s*)?[A-Da-d1-4]\s*[.、:：)）]\s*/,"").trim();
@@ -325,7 +333,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normInv(list){const m=new Map();(list||[]).forEach(i=>{if(!i)return;let name=typeof i==="string"?i:(i.name||i.item||"");let qty=num(i.qty??i.count??i.amount??i.num);const mm=String(name).match(/^(.+?)[×xX*](\d+)$/);if(mm){name=mm[1].trim();if(qty===null)qty=+mm[2]}name=String(name).trim();if(!name)return;qty=qty===null?1:qty;const old=m.get(name);if(old)old.qty+=qty;else m.set(name,{name,desc:(i&&i.desc)||"",qty})});return[...m.values()].filter(i=>i.qty>0)}
 function applyDeltaList(cur,adds,removes){let list=normInv(cur);const add=normInv(adds);add.forEach(a=>{const o=list.find(i=>i.name===a.name);if(o){o.qty+=a.qty;if(a.desc)o.desc=a.desc}else list.push(a)});
 normInv(removes).forEach(r=>{const o=list.find(i=>i.name===r.name);if(o)o.qty-=r.qty});return list.filter(i=>i.qty>0)}
-function parsePatch(raw){let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"(?:stats|attributes|moves)"[\s\S]*\})\s*$/);
+function parsePatch(raw){raw=String(raw??"");let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"(?:stats|attributes|moves)"[\s\S]*\})\s*$/);
 if(m)try{patch=JSON.parse(m[1])}catch(e){}
 const before=JSON.parse(JSON.stringify({stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,relations:state.relations,characters:state.characters,match:state.match}));
 if(patch.profile)Object.assign(state.profile,patch.profile);
@@ -387,15 +395,15 @@ return patch}
 function snapshot(){return JSON.parse(JSON.stringify({...state,story:undefined,choices:state.choices}))}
 function restore(snap){if(!snap)return;const story=state.story;state=ensure({...snap,story});}
 async function callAi(action,hidden){
-let extra="";
+action=String(action??"");let extra="";
 const explicitSearch=action.startsWith("搜索：");
 if(searchCfg.on&&!hidden&&(explicitSearch||searchCfg.mode==="every")){
-const q=explicitSearch?action.replace(/^搜索：/,""):(state.profile.team+" "+state.profile.name+" NBA 最新阵容 伤病 交易 赛程 "+action.slice(0,60));
+const q=explicitSearch?action.replace(/^搜索：/,""):(state.profile.team+" "+state.profile.name+" NBA 最新阵容 伤病 交易 赛程 "+String(action??"").slice(0,60));
 $("#status").textContent="正在联网搜索中… "+q;const r=await webSearch(q);
 extra=r?"\n【联网资料，自然化进剧情，不提网址不抄英文】\n"+r:"\n【本回合联网搜索未拿到资料，按已有信息推进，不要编造最新消息】"}
-const sys=settings.prompt+"\n"+DEF_PROMPT+(settings.cheatOn&&settings.cheat?"\n【作弊器】\n"+settings.cheat:"");
-const user=settings.template.replace("{{state}}",stateText()).replace("{{action}}",action)+extra;
-const hist=state.story.slice(-12).map(g=>({role:g.role==="me"?"user":"assistant",content:g.text.slice(0,1500)}));
+const sys=(typeof settings.prompt==="string"&&settings.prompt?settings.prompt:DEF_PROMPT)+"\n"+DEF_PROMPT+(settings.cheatOn&&settings.cheat?"\n【作弊器】\n"+settings.cheat:"");
+const user=(typeof settings.template==="string"&&settings.template?settings.template:DEF_TEMPLATE).replace("{{state}}",stateText()).replace("{{action}}",action)+extra;
+const hist=(Array.isArray(state.story)?state.story:[]).slice(-12).filter(g=>g&&typeof g==="object").map(g=>({role:g.role==="me"?"user":"assistant",content:String(g.text??g.content??"").slice(0,1500)}));
 const msgs=[{role:"system",content:sys},...hist,{role:"user",content:user}];
 syncConfig();const url=normBase(config.base)+(config.path||"/chat/completions");
 const body=JSON.stringify({model:config.model,messages:msgs,temperature:config.temp,max_tokens:config.max,stream:true});
@@ -420,18 +428,18 @@ else raw=extractStream(await r.text())}
 const r=await nativeReq(url,{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),body:JSON.stringify({model:config.model,messages:msgs,temperature:config.temp,max_tokens:Math.max(6000,config.max)})});
 raw=extractStream(r.body)}
 finally{clearInterval(timer)}
-if(raw.includes("【需要联网搜索：")&&searchCfg.on){const q=(raw.match(/【需要联网搜索：([^】]+)】/)||[])[1];
+raw=String(raw??"");if(raw.includes("【需要联网搜索：")&&searchCfg.on){const q=(raw.match(/【需要联网搜索：([^】]+)】/)||[])[1];
 if(q){$("#status").textContent="正在联网搜索中… "+q;const r=await webSearch(q);
 return callAi(action+"\n【联网资料】\n"+r,true)}}
 if(!cleanStory(raw)){const r=await nativeReq(url,{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),
 body:JSON.stringify({model:config.model,messages:[...msgs,{role:"user",content:"直接输出正文，不要思考过程"}],max_tokens:6000})});raw=extractStream(r.body)}
 return raw}
-function extractStream(buf){let out="";String(buf).split("\n").forEach(l=>{l=l.trim();if(l.startsWith("data:"))l=l.slice(5).trim();
+function extractStream(buf){buf=String(buf??"");let out="";buf.split("\n").forEach(l=>{l=l.trim();if(l.startsWith("data:"))l=l.slice(5).trim();
 if(!l||l==="[DONE]")return;try{const j=JSON.parse(l);const c=j.choices&&j.choices[0];
 out+=(c&&(c.delta&&c.delta.content||c.message&&c.message.content||c.text))||""}catch(e){}});
-if(out)return out;try{const j=JSON.parse(buf);return j.choices[0].message.content||""}catch(e){return buf}}
+if(out)return out;try{const j=JSON.parse(buf);return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||"")}catch(e){return buf}}
 function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(t)}
-async function send(action,opts={}){if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
+async function send(action,opts={}){action=String(action??"");if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
 generating=true;sfx("bounce");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
 state.story.push({role:"ai",text:"",snap});renderStory();
@@ -456,10 +464,10 @@ seg.addEventListener("contextmenu",e=>{e.preventDefault();openEdit(i)})});
 $$("[data-act]").forEach(b=>b.onclick=e=>{e.stopPropagation();const i=+b.dataset.i;
 if(b.dataset.act==="edit")openEdit(i);else regen(i)})}
 function rollback(){const ai=[...state.story].reverse().find(g=>g.role==="ai"&&g.snap);
-if(!ai){toast("没有可回退节点");return}restore(ai.snap);state.story=state.story.slice(0,state.story.indexOf(ai));persist();render();toast("已回退上一节点")}
+if(!ai){toast("没有可回退节点");return}restore(ai.snap);state.story=(Array.isArray(state.story)?state.story:[]).slice(0,state.story.indexOf(ai));persist();render();toast("已回退上一节点")}
 function regen(i){if(generating)return;const seg=state.story[i];restore(seg.snap);
 let action="继续推进";for(let j=i-1;j>=0;j--)if(state.story[j].role==="me"){action=state.story[j].text;break}
-state.story=state.story.slice(0,i);persist();render();send(action,{retry:true,hidden:true})}
+state.story=(Array.isArray(state.story)?state.story:[]).slice(0,i);persist();render();send(action,{retry:true,hidden:true})}
 function openEdit(i){if(generating){toast("生成中不能编辑");return}const g=state.story[i];
 openModal(`<h3>编辑${g.role==="me"?"行动":"剧情"}</h3><textarea id="editText" rows="10">${esc(g.text)}</textarea>
 <button class="btn" onclick="saveEdit(${i},true)">保存并重新生成后续</button>
@@ -469,7 +477,7 @@ function saveEdit(i,regenAfter){const v=$("#editText").value.trim();if(!v){toast
 const g=state.story[i];const isMe=g.role==="me";
 if(i<state.story.length-1&&regenAfter&&!confirm("编辑中间内容会删除后面的剧情，确定？"))return;
 g.text=v;closeModal();
-if(regenAfter){const snap=state.story[i+1]?.snap||g.snap;restore(snap);state.story=state.story.slice(0,i+1);persist();render();
+if(regenAfter){const snap=state.story[i+1]?.snap||g.snap;restore(snap);state.story=(Array.isArray(state.story)?state.story:[]).slice(0,i+1);persist();render();
 send(isMe?v:"【续写】以上文编辑后剧情为唯一事实，继续推进一个节点，不要恢复旧版本。",{hidden:!isMe,retry:isMe})}
 else{persist();render();toast("已保存")}}
 $("#sendBtn").onclick=()=>{const v=$("#free").value.trim();if(!v){toast("先选选项或输入行动");return}$("#free").value="";send(v)};
