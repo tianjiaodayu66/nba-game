@@ -55,7 +55,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;b
 <div class="hero"><h1 id="heroTitle">选秀夜之前</h1><p id="heroSub">捏人、选秀、回合制比赛、场外人生。每一个选择都记账，每一回合都掷骰。</p></div>
 <div class="card" id="statsCard"><h3>个人面板1 · 状态 <span class="muted" id="storyTime"></span></h3><div class="stats" id="stats"></div></div>
 <div id="story"></div>
-<div class="card" id="actionCard"><h3>你的行动</h3><div id="choices"></div>
+<div class="card" id="actionCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">你的行动</h3><button class="chip" id="searchToggle" onclick="toggleSearchMode()" aria-pressed="false">联网搜索：模型需要时</button></div><div class="muted" id="searchModeNote" style="margin:6px 0"></div><div id="choices"></div>
 <textarea id="free" rows="2" placeholder="自由输入：动作、台词、消费、社交都可以"></textarea>
 <button class="btn" id="sendBtn">确认行动</button>
 <div class="chips" id="chips"></div><div class="muted" id="status"></div></div>
@@ -81,29 +81,29 @@ TEAMS[4]="猛龙";
 const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投篮:["三分","中距离","罚球","上篮","抛投","背身"],组织:["传球","组织","挡拆","突破","无球","决策"],防守:["单防","协防","护框","抢断","盖帽","篮板"]};
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
 铁律：不做爽文，会打铁失误被帽被按板凳受伤被交易亏钱；一次只推进一个决策节点，等玩家输入；比赛按回合打，玩家在场至少十二个关键回合，垃圾时间要标注快进；真实球队与球员用中文名，不确定的号码数据合同标注待核实，不许编造；世界是活的，每比赛日给其他场次与排名变化；场外每一笔钱记账并影响比赛；NPC没有上帝视角不能出戏，只知道亲眼见、听人说与传闻，不知道面板数值、隐藏物品、玩家想法、作弊与未来剧情，性格一致，态度变化要有具体原因；队友对手要有具体动作台词数据情绪，赛后有评分与球迷媒体反馈。
-捏人未完成时先引导捏人；选秀按球探评价与球队需求，不保证顺位；能力一到九十九，新秀不能全满；骰子结合能力与情境，报出成功率、百面骰与二十面骰结果。
+需要真实最新阵容、伤病、交易、赛程等信息时，先只输出一行【需要联网搜索：关键词】，等资料注入后再写正文；普通剧情不要请求搜索。捏人未完成时先引导捏人；选秀按球探评价与球队需求，不保证顺位；能力一到九十九，新秀不能全满；骰子结合能力与情境，报出成功率、百面骰与二十面骰结果。
 每回合正文后必须附一个代码块，里面是增量补丁对象，字段按需给：stats完整状态、attributes完整属性、moves招式数组、inventory完整背包、characters人物数组、finance流水数组、relations关系数组、schedule赛程数组、standings排名数组、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项。没有变化也要给完整stats与inventory，不许省略。现金收支必须与正文金额一致，领到物品当回合进背包，吃掉用掉当回合减少。`;
 const DEF_TEMPLATE="【当前状态】\n{{state}}\n【玩家行动】\n{{action}}\n请推进一个节点，给出剧情与选项。";
 let config=load("nba_config",{base:"",key:"",model:"",path:"/chat/completions",temp:0.85,max:4000});
 let settings=load("nba_settings",{prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5});
-let searchCfg=load("nba_search",{on:true,auto:true,provider:"keenable",key:""});
+let searchCfg=load("nba_search",{on:true,mode:"model",provider:"keenable",key:""});if(!searchCfg.mode)searchCfg.mode="model";
 let slot=+localStorage.getItem("nba_slot")||1, state=null, generating=false, models=load("nba_models",[]);
 function load(k,d){try{const f=window.AndroidSave&&AndroidSave.load(k);if(f)return JSON.parse(f)}catch(e){} try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function saveKey(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){} try{window.AndroidSave&&AndroidSave.save(k,JSON.stringify(v))}catch(e){}}
 const CN={nba_config:"接口配置",nba_settings:"提示词设置",nba_search:"联网搜索",nba_models:"模型列表"};
 function defState(){const at={};Object.values(ATTRS).flat().forEach((a,i)=>at[a]=62+((i*7)%24));
-return {profile:{name:"林澈",age:20,gender:"男",race:"东亚裔",skinTone:"黄皮肤",height:"193厘米",weight:"88公斤",hometown:"上海",job:"大学生球员",look:"短发，左眉有疤",personality:"表面开朗，骨子里隐忍",background:"普通工薪家庭",skills:"挡拆后中投",health:"右脚踝旧伤",position:"控球后卫",number:13,team:"未选秀",tag:"新秀"},
-stats:{cash:8500,fatigue:22,health:86,spirit:74,popularity:18,coachTrust:50,form:66},
-attributes:at,moves:[{name:"挡拆中投",group:"进攻",level:46,source:"大学教练"},{name:"后撤步三分",group:"进攻",level:31,source:"自练"},{name:"贴身单防",group:"防守",level:38,source:"训练营"},{name:"口袋传球",group:"组织",level:52,source:"大学体系"}],
-inventory:[{name:"训练鞋",desc:"磨旧的签名鞋",qty:1},{name:"护踝",desc:"右脚用",qty:1}],
-characters:[{name:"经纪人老周",role:"经纪人",relation:35,note:"逐利但护短"}],
-finance:[{label:"积蓄",amount:8500}],relations:[{name:"经纪人老周",value:35}],
+return {created:false,profile:{name:"",age:"",gender:"",race:"",skinTone:"",height:"",weight:"",hometown:"",job:"",look:"",personality:"",background:"",skills:"",health:"",position:"",number:"",team:"未选秀",tag:"待捏人",agent:"",agentType:""},
+stats:{cash:0,fatigue:20,health:85,spirit:70,popularity:0,coachTrust:50,form:60},
+attributes:at,moves:[],inventory:[],characters:[],finance:[],relations:[],
 schedule:[{date:"选秀夜",opp:"待定",note:"小绿屋等待"}],standings:TEAMS.map((t,i)=>({team:t,w:0,l:0})),
 match:{on:false,home:"我队",away:"对手",hs:0,as:0,quarter:1,clock:"12:00",fouls:0,myFouls:0,feel:"正常",momentum:50,clutch:false},
 dice:null,time:{date:"2026-06-25",clock:"19:30",day:1},season:"2026-27赛季",record:"0胜0负",
-story:[{role:"ai",text:"选秀夜的灯光落在小绿屋里。你坐在家人和经纪人中间，西装内袋里是写满球探评价的纸条。主持人拆开下一个信封，全场安静下来。\n\n你的名字还没有被念到。",snap:null}],
-choices:[{text:"握住家人的手，平静等待",tag:"心态"},{text:"低头看手机上的选秀预测",tag:"信息"},{text:"和经纪人确认落选预案",tag:"后路"},{text:"站起来整理西装，准备上台",tag:"自信"}],memory:""};}
-function ensure(s){const d=defState();s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
+story:[{role:"ai",text:"先完成捏人并选择经纪人，选秀夜才会开始。点下方「开始捏人」，把姓名、位置、身体、性格、背景和经纪人类型填好。",snap:null}],
+choices:[],memory:""};}
+function ensure(s){const d=defState();
+if(s&&s.created===undefined){const preset=s.profile&&s.profile.name==="林澈"&&Array.isArray(s.characters)&&s.characters.some(c=>c.name==="经纪人老周")&&(!s.story||s.story.length<=1);
+if(preset)s=null;else if(s.profile&&s.profile.name)s.created=true}
+s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
 ["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",t.length>40?6000:2600)}
@@ -117,7 +117,7 @@ $$("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));$("#fa
 function render(){renderHead();if(tab==="story")renderStory();else if(tab==="player")renderPlayer();else if(tab==="moves")renderMoves();else if(tab==="league")renderLeague();else renderSettings()}
 function renderHead(){const p=state.profile,s=state.stats;$("#hmeta").textContent=state.season+" · "+fmtTime()+" · "+p.team+" · "+state.record;
 $("#hcash").textContent="$"+Number(s.cash).toLocaleString();$("#storyTime").textContent=fmtTime();
-$("#heroTitle").textContent=p.name+" · "+p.number+"号 · "+p.position;$("#heroSub").textContent=p.team+" · "+p.tag+" · 综合"+ovr()+" · "+p.background;
+$("#heroTitle").textContent=state.created?p.name+" · "+p.number+"号 · "+p.position:"先捏人，再进选秀夜";$("#heroSub").textContent=state.created?p.team+" · "+p.tag+" · 综合"+ovr()+" · 经纪人："+(p.agent||p.agentType||"未选"):"没有预设角色，也没有预设经纪人，全部由你自己选。";
 const m=state.match,h=$("#hud");h.className=m.on?"on":"";h.id="hud";
 if(m.on)h.innerHTML=`<div class="score"><span>${esc(m.home)}</span><span class="big num">${m.hs} : ${m.as}</span><span>${esc(m.away)}</span>${m.clutch?'<span class="clutch">关键球</span>':""}</div>
 <div class="hudsub"><span>第${m.quarter}节 ${esc(m.clock)}</span><span>球队犯规 ${m.fouls}</span><span>个人犯规 ${m.myFouls}</span><span>手感 ${esc(m.feel)}</span><span>势头 ${m.momentum}</span></div>
@@ -126,8 +126,10 @@ const defs=[["cash","现金 $",0],["fatigue","疲惫",1],["health","健康",0],[
 $("#stats").innerHTML=defs.map(([k,n,bad])=>{const v=s[k];const danger=bad?v>=75:v<=30;return `<div class="stat ${danger?"danger":""}"><b class="num">${k==="cash"?"$"+Number(v).toLocaleString():v}</b><span>${n}</span></div>`}).join("")}
 function diceHtml(d){if(!d)return"";const ok=d.roll<=d.successRate;return `<div class="dice"><b>骰子结算</b> <span class="muted">成功率 ${d.successRate}% · 百面骰 ${d.roll} · 二十面骰 ${d.d20} · ${ok?"成功":"失败"}</span>
 <div class="track"><i style="width:${d.successRate}%"></i><em style="left:${Math.min(98,d.roll)}%"></em></div><div class="muted">${esc(d.label||"")}</div></div>`}
-function renderStory(){const el=$("#story");const start=Math.max(0,state.story.length-30);
-el.innerHTML=(start?`<div class="muted">较早剧情已折叠，共${state.story.length}段</div>`:"")+state.story.slice(start).map((g,i)=>{const idx=start+i;
+function renderStory(){const tg=$("#searchToggle");if(tg){const every=searchCfg.mode==="every";tg.textContent=every?"联网搜索：每回合开":"联网搜索：模型需要时";tg.setAttribute("aria-pressed",every);tg.style.borderColor=every?"#3bb273":"#22314d";tg.style.color=every?"#3bb273":"#e8eef9";
+$("#searchModeNote").textContent=every?"已开启：每个回合都会先联网搜索，再生成剧情。":"已关闭每回合搜索：只有模型判断需要最新信息时，才会自动联网。"}
+const el=$("#story");const start=Math.max(0,state.story.length-30);
+el.innerHTML=(!state.created?`<div class="card" style="border-color:#e6c36b"><h3>还没有角色</h3><div class="muted">先捏人并选择经纪人，才能开始选秀剧情。</div><button class="btn" style="margin-top:10px" onclick="openCreate()">开始捏人</button></div>`:"")+(start?`<div class="muted">较早剧情已折叠，共${state.story.length}段</div>`:"")+state.story.slice(start).map((g,i)=>{const idx=start+i;
 return `<div class="seg ${g.role==="me"?"me":""}" data-i="${idx}"><div class="story">${esc(g.text)}</div>${g.dice?diceHtml(g.dice):""}
 <div class="tools"><button data-act="edit" data-i="${idx}">✎ 编辑${g.role==="me"?"行动":"剧情"}</button>${g.role==="ai"?`<button data-act="regen" data-i="${idx}">↻ 重新生成</button>`:""}</div></div>`}).join("");
 $("#choices").innerHTML=state.choices.slice(0,4).map((c,i)=>`<button class="choice" data-choice="${i}">${"ABCD"[i]}. ${esc(c.text)}${c.tag?`<span class="tag">${esc(c.tag)}</span>`:""}</button>`).join("");
@@ -143,8 +145,8 @@ x.fillStyle="rgba(200,119,44,.45)";x.fill();x.strokeStyle="#e6c36b";x.stroke();
 dims.forEach((d,i)=>{const a=-Math.PI/2+i*Math.PI/2;x.fillText(d[0]+" "+Math.round(d[1]),cx+Math.cos(a)*(R+18)-18,cy+Math.sin(a)*(R+14)+4)})})};
 function renderPlayer(){const p=state.profile;
 $("#player").innerHTML=`<div class="card" id="profileCard"><h3>个人面板2 · ${esc(p.name)} <span class="badge S">综合 ${ovr()}</span> <span class="badge B">${esc(p.tag)}</span></h3>
-<div class="muted">${esc(p.position)} · ${p.number}号 · ${esc(p.team)} · ${p.age}岁 · ${esc(p.gender)} · ${esc(p.race)} · ${esc(p.skinTone)}<br>${esc(p.height)} / ${esc(p.weight)} · 家乡${esc(p.hometown)} · ${esc(p.job)}<br>外貌：${esc(p.look)}<br>性格：${esc(p.personality)}<br>背景：${esc(p.background)}<br>技能：${esc(p.skills)} · 健康：${esc(p.health)}</div>
-${radar()}<div class="row"><button class="btn2" onclick="openCreate()">捏人 / 改资料</button><button class="btn2" onclick="randomPlayer()">随机预设</button></div></div>
+<div class="muted">${esc(p.position)} · ${p.number}号 · ${esc(p.team)} · ${p.age}岁 · ${esc(p.gender)} · ${esc(p.race)} · ${esc(p.skinTone)}<br>${esc(p.height)} / ${esc(p.weight)} · 家乡${esc(p.hometown)} · ${esc(p.job)}<br>外貌：${esc(p.look)}<br>性格：${esc(p.personality)}<br>背景：${esc(p.background)}<br>技能：${esc(p.skills)} · 健康：${esc(p.health)}<br>经纪人：${esc(p.agent||"未选")}（${esc(p.agentType||"未选类型")}）</div>
+${radar()}<div class="row"><button class="btn2" onclick="openCreate()">${state.created?"改资料":"开始捏人"}</button></div></div>
 ${Object.entries(ATTRS).map(([g,ks])=>`<div class="card"><h3>${g}</h3>${ks.map(k=>{const v=state.attributes[k];return `<div class="attr"><span>${k}</span><span><span class="badge ${grade(v)}">${grade(v)}</span> <b class="num">${v}</b></span></div>`}).join("")}</div>`).join("")}
 <div class="card" id="bagCard"><h3>背包</h3>${state.inventory.length?state.inventory.map(i=>`<div class="attr"><span>${esc(i.name)} <span class="muted">${esc(i.desc||"")}</span></span><b>×${i.qty||1}</b></div>`).join(""):'<div class="muted">空</div>'}</div>
 <div class="card"><h3>人物</h3>${state.characters.map(c=>`<div class="attr"><span>${esc(c.name)} <span class="muted">${esc(c.role||"")} ${esc(c.note||"")}</span></span><b class="num">${c.relation??""}</b></div>`).join("")||'<div class="muted">暂无</div>'}</div>`}
@@ -170,11 +172,15 @@ function renderSettings(){$("#settings").innerHTML=`
 <label>系统提示词</label><textarea id="setPrompt" rows="7">${esc(settings.prompt)}</textarea>
 <label>消息模板（可用 {{state}} {{action}}）</label><textarea id="setTpl" rows="3">${esc(settings.template)}</textarea>
 <label>正则规则（每行 查找=>替换）</label><textarea id="setRegex" rows="3">${esc(settings.regex)}</textarea>
-<label><input type="checkbox" id="cheatOn" ${settings.cheatOn?"checked":""} style="width:auto"> 开启作弊器</label>
-<textarea id="setCheat" rows="4" placeholder="作弊规则">${esc(settings.cheat)}</textarea></div>
-<div class="card"><h3>联网搜索（免费）</h3><label><input type="checkbox" id="searchOn" ${searchCfg.on?"checked":""} style="width:auto"> 开启</label>
-<label><input type="checkbox" id="searchAuto" ${searchCfg.auto?"checked":""} style="width:auto"> 自动搜索</label>
-<div class="muted">默认免密钥搜索；行动以「搜索：」开头必查。</div><button class="btn2" onclick="testSearch()">测试联网搜索</button></div>
+<label><input type="checkbox" id="cheatOn" ${settings.cheatOn?"checked":""} style="width:auto"> 开启作弊器（董帝作弊器）</label>
+<textarea id="setCheat" rows="4" placeholder="把作弊器文件导入到这里，或直接粘贴作弊规则">${esc(settings.cheat)}</textarea>
+<div class="row"><button class="btn2" onclick="document.getElementById('cheatFile').click()">导入作弊器文件</button><button class="btn2" onclick="clearCheat()">清空作弊器</button></div>
+<input type="file" id="cheatFile" accept=".xml,.txt,.md" style="display:none">
+<div class="muted" id="cheatState">${settings.cheat?"作弊器已装入，共 "+settings.cheat.length+" 字，开启后随每回合发送；行动以「作弊：」开头触发。":"还没装入作弊器，点上面导入你的作弊器文件。"}</div></div>
+<div class="card"><h3>联网搜索（免费）</h3>
+<div class="muted">剧情页行动区有开关：开 = 每个回合都联网搜索；关 = 只有模型需要最新信息时才自动联网。行动以「搜索：」开头必查。</div>
+<button class="btn2" onclick="toggleSearchMode();renderSettings()">${searchCfg.mode==="every"?"当前：每回合搜索（点此关闭）":"当前：模型需要时搜索（点此开启每回合）"}</button>
+<button class="btn2" onclick="testSearch()">测试联网搜索</button></div>
 <div class="card"><h3>音效与存档</h3><label><input type="checkbox" id="sfxOn" ${settings.sfx?"checked":""} style="width:auto"> 音效</label>
 <div class="row">${[1,2,3].map(i=>`<button class="btn2" onclick="switchSlot(${i})">存档${i}${i===slot?" ·当前":""}</button>`).join("")}</div>
 <div class="row" style="margin-top:8px"><button class="btn2" onclick="exportSave()">导出存档</button><button class="btn2" onclick="document.getElementById('imp').click()">导入存档</button><button class="btn2" onclick="newGame()">新开局</button></div>
@@ -185,10 +191,11 @@ const saveCfg=deb(()=>{const v={base:$("#cfgBase").value.trim(),key:$("#cfgKey")
 if(!v.base&&!v.key&&!v.model)return;config=v;saveKey("nba_config",config);toast("接口已自动保存")});
 ["cfgBase","cfgKey","cfgModel"].forEach(id=>$("#"+id).addEventListener("input",saveCfg));
 const saveSet=deb(()=>{settings={prompt:$("#setPrompt").value,template:$("#setTpl").value,regex:$("#setRegex").value,cheatOn:$("#cheatOn").checked,cheat:$("#setCheat").value,sfx:$("#sfxOn").checked,ambient:false,vol:.5};
-searchCfg={on:$("#searchOn").checked,auto:$("#searchAuto").checked,provider:"keenable",key:""};saveKey("nba_settings",settings);saveKey("nba_search",searchCfg);toast("设置已自动保存")});
+searchCfg={on:true,mode:searchCfg.mode||"model",provider:"keenable",key:""};saveKey("nba_settings",settings);saveKey("nba_search",searchCfg);toast("设置已自动保存")});
 $$("#settings textarea,#settings input[type=checkbox]").forEach(e=>e.addEventListener("input",saveSet));
 $$("[data-model]").forEach(b=>b.onclick=()=>{config.model=b.dataset.model;saveKey("nba_config",config);renderSettings();sfx("click")});
-$("#imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{state=ensure(JSON.parse(t));persist();switchTab("story");toast("导入成功")}).catch(()=>toast("导入失败"))}}
+$("#imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{state=ensure(JSON.parse(t));persist();switchTab("story");toast("导入成功")}).catch(()=>toast("导入失败"))};
+$("#cheatFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{settings.cheat=t;settings.cheatOn=true;saveKey("nba_settings",settings);renderSettings();toast("作弊器已装入并开启，共 "+t.length+" 字")}).catch(()=>toast("作弊器导入失败"))}}
 function switchSlot(i){persist();slot=i;state=ensure(load("nba_slot"+i,null));persist();switchTab("story");toast("已切换存档"+i)}
 function newGame(){if(!confirm("新开局会覆盖当前存档，确定？"))return;state=defState();persist();switchTab("story");openCreate()}
 function exportSave(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));a.download="NBA存档"+slot+".json";a.click()}
@@ -197,15 +204,33 @@ o.frequency.value=kind==="coin"?1320:kind==="error"?160:kind==="done"?880:520;g.
 function openModal(html){$("#sheet").innerHTML=html;$("#modal").classList.add("on")}
 function closeModal(){$("#modal").classList.remove("on")}
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
-function openCreate(){const p=state.profile;const f=(k,n)=>`<label>${n}</label><input id="cr_${k}" value="${esc(p[k])}">`;
-openModal(`<h3>捏人</h3>${f("name","姓名")}${f("age","年龄")}${f("position","位置")}${f("number","号码")}${f("height","身高")}${f("weight","体重")}${f("hometown","家乡")}${f("race","种族族裔")}${f("skinTone","肤色")}${f("look","外貌")}${f("personality","性格")}${f("background","家庭背景")}${f("skills","招牌技能")}${f("health","健康隐患")}
-<div class="row"><button class="btn2" onclick="randomPlayer();closeModal()">随机预设</button><button class="btn" onclick="saveCreate()">完成，进入选秀</button></div>`)}
-function saveCreate(){["name","age","position","number","height","weight","hometown","race","skinTone","look","personality","background","skills","health"].forEach(k=>{let v=$("#cr_"+k).value;if(k==="age"||k==="number")v=+v||state.profile[k];state.profile[k]=v});
-persist();closeModal();switchTab("player");toast("捏人完成")}
-function randomPlayer(){const names=["陈野","赵一鸣","周子昂","吴凯","郑航"],pos=["控球后卫","得分后卫","小前锋","大前锋","中锋"];
-state.profile.name=names[Math.floor(Math.random()*names.length)];state.profile.position=pos[Math.floor(Math.random()*pos.length)];
-state.profile.number=1+Math.floor(Math.random()*55);Object.keys(state.attributes).forEach(k=>state.attributes[k]=58+Math.floor(Math.random()*30));
-persist();render();toast("随机预设完成")}
+function openCreate(){const p=state.profile;const f=(k,n,ph)=>`<label>${n}</label><input id="cr_${k}" value="${esc(p[k]??"")}" placeholder="${ph||""}">`;
+const agentTypes=["正派稳健型","逐利强势型","人脉资源型","新手独立经纪人","家人兼任","暂不签约，自己谈"];
+openModal(`<h3>${state.created?"改资料":"捏人"}</h3>
+<div class="muted" style="margin-bottom:8px">没有预设角色。姓名、年龄、位置、经纪人类型必填，其余尽量填，都会影响剧情。</div>
+${f("name","姓名 *","自己起")}${f("age","年龄 *","19-22")}${f("gender","性别","")}${f("position","位置 *","控球后卫/得分后卫/小前锋/大前锋/中锋")}${f("number","球衣号码","")}${f("height","身高","如 193厘米")}${f("weight","体重","如 88公斤")}${f("hometown","家乡","")}${f("race","种族族裔","")}${f("skinTone","肤色","")}${f("look","外貌","")}${f("personality","性格","")}${f("background","家庭背景","贫困/工薪/中产/体育世家…")}${f("skills","招牌技能","")}${f("health","健康隐患","没有就写无")}
+<label>经纪人类型 *</label><select id="cr_agentType"><option value="">请选择经纪人类型</option>${agentTypes.map(t=>`<option ${p.agentType===t?"selected":""}>${t}</option>`).join("")}</select>
+${f("agent","经纪人姓名","可自己起名；暂不签约可留空")}
+${state.created?"":f("cash","起始存款（美元）","如 5000")}
+<div class="row"><button class="btn2" onclick="closeModal()">取消</button><button class="btn" onclick="saveCreate()">${state.created?"保存":"完成，进入选秀"}</button></div>`)}
+function saveCreate(){const keys=["name","age","gender","position","number","height","weight","hometown","race","skinTone","look","personality","background","skills","health","agent"];
+const vals={};keys.forEach(k=>vals[k]=$("#cr_"+k).value.trim());vals.agentType=$("#cr_agentType").value;
+if(!vals.name||!vals.age||!vals.position||!vals.agentType){toast("姓名、年龄、位置、经纪人类型都要填");return}
+const first=!state.created;
+keys.forEach(k=>{let v=vals[k];if(k==="age"||k==="number")v=+v||v;state.profile[k]=v});
+state.profile.agentType=vals.agentType;
+if(first){const cashEl=$("#cr_cash");state.stats.cash=Math.max(0,+((cashEl&&cashEl.value)||0)||0);
+state.finance=state.stats.cash?[{label:"起始存款",amount:state.stats.cash}]:[];
+state.profile.tag="新秀";state.created=true;
+const agentName=vals.agent||(vals.agentType==="暂不签约，自己谈"?"":"经纪人");
+if(agentName){state.profile.agent=agentName;state.characters=[{name:agentName,role:"经纪人",relation:30,note:vals.agentType}];state.relations=[{name:agentName,value:30}]}
+else{state.characters=[];state.relations=[]}
+state.story=[{role:"ai",text:"选秀夜的灯光落在小绿屋里。"+state.profile.name+"坐在"+(agentName?agentName+"旁边":"家人中间")+"，西装内袋里是写满球探评价的纸条。主持人拆开下一个信封，全场安静下来。\n\n你的名字还没有被念到。",snap:null}];
+state.choices=[{text:"握住家人的手，平静等待",tag:"心态"},{text:"低头看手机上的选秀预测",tag:"信息"},{text:agentName?"和经纪人确认落选预案":"自己确认落选预案",tag:"后路"},{text:"站起来整理西装，准备上台",tag:"自信"}]}
+persist();closeModal();switchTab(first?"story":"player");toast(first?"捏人完成，进入选秀夜":"资料已保存")}
+function toggleSearchMode(){searchCfg.mode=searchCfg.mode==="every"?"model":"every";searchCfg.on=true;saveKey("nba_search",searchCfg);
+toast(searchCfg.mode==="every"?"联网搜索已开：每个回合都搜":"联网搜索已关：模型需要时才搜");if(tab==="story")renderStory()}
+function clearCheat(){settings.cheat="";settings.cheatOn=false;saveKey("nba_settings",settings);renderSettings();toast("作弊器已清空")}
 function normBase(b){b=String(b||"").trim().replace(/\s+/g,"");if(b&&!/^https?:\/\//i.test(b))b="https://"+b;
 b=b.replace(/\/+$/,"");b=b.replace(/\/chat\/completions$/i,"").replace(/\/models$/i,"").replace(/\/+$/,"");return b}
 function syncConfig(){const b=$("#cfgBase"),k=$("#cfgKey"),m=$("#cfgModel");
@@ -276,9 +301,11 @@ function snapshot(){return JSON.parse(JSON.stringify({...state,story:undefined,c
 function restore(snap){if(!snap)return;const story=state.story;state=ensure({...snap,story});}
 async function callAi(action,hidden){
 let extra="";
-if(searchCfg.on&&(action.startsWith("搜索：")||(searchCfg.auto&&/搜索|查一下|最新|新闻|天气/.test(action)))){
-$("#status").textContent="正在联网搜索中…";const q=action.replace(/^搜索：/,"");const r=await webSearch(q);
-if(r)extra="\n【联网资料，自然化进剧情，不提网址不抄英文】\n"+r}
+const explicitSearch=action.startsWith("搜索：");
+if(searchCfg.on&&!hidden&&(explicitSearch||searchCfg.mode==="every")){
+const q=explicitSearch?action.replace(/^搜索：/,""):(state.profile.team+" "+state.profile.name+" NBA 最新阵容 伤病 交易 赛程 "+action.slice(0,60));
+$("#status").textContent="正在联网搜索中… "+q;const r=await webSearch(q);
+extra=r?"\n【联网资料，自然化进剧情，不提网址不抄英文】\n"+r:"\n【本回合联网搜索未拿到资料，按已有信息推进，不要编造最新消息】"}
 const sys=settings.prompt+"\n"+DEF_PROMPT+(settings.cheatOn&&settings.cheat?"\n【作弊器】\n"+settings.cheat:"");
 const user=settings.template.replace("{{state}}",stateText()).replace("{{action}}",action)+extra;
 const hist=state.story.slice(-12).map(g=>({role:g.role==="me"?"user":"assistant",content:g.text.slice(0,1500)}));
@@ -317,14 +344,14 @@ if(!l||l==="[DONE]")return;try{const j=JSON.parse(l);const c=j.choices&&j.choice
 out+=(c&&(c.delta&&c.delta.content||c.message&&c.message.content||c.text))||""}catch(e){}});
 if(out)return out;try{const j=JSON.parse(buf);return j.choices[0].message.content||""}catch(e){return buf}}
 function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(t)}
-async function send(action,opts={}){if(generating)return;syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
+async function send(action,opts={}){if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
 generating=true;sfx("click");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
 state.story.push({role:"ai",text:"",snap});renderStory();
 const last=$("#story .seg:last-child .story");if(last)last.id="streamSeg";
 try{const raw=await callAi(action,opts.hidden);const patch=parsePatch(raw);
 state.story[state.story.length-1]={role:"ai",text:cleanStory(raw)||"（模型没有返回正文，请重试）",snap,dice:patch.dice||state.dice};
-if(!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:"联系经纪人"}];
+if(!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:state.profile.agent?"联系经纪人":"处理合同事务"}];
 persist();render();sfx("done");$("#status").textContent="";
 setTimeout(()=>{const segs=$$("#story .seg");segs[segs.length-1]?.scrollIntoView({behavior:"smooth"})},50);
 }catch(e){state.story.pop();persist();render();$("#status").textContent="生成失败："+e.message+"，可点确认行动重试";sfx("error")}
