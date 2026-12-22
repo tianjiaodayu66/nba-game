@@ -82,7 +82,7 @@ const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投�
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
 铁律：不做爽文，会打铁失误被帽被按板凳受伤被交易亏钱；一次只推进一个决策节点，等玩家输入；比赛按回合打，玩家在场至少十二个关键回合，垃圾时间要标注快进；真实球队与球员用中文名，不确定的号码数据合同标注待核实，不许编造；世界是活的，每比赛日给其他场次与排名变化；场外每一笔钱记账并影响比赛；NPC没有上帝视角不能出戏，只知道亲眼见、听人说与传闻，不知道面板数值、隐藏物品、玩家想法、作弊与未来剧情，性格一致，态度变化要有具体原因；队友对手要有具体动作台词数据情绪，赛后有评分与球迷媒体反馈。
 需要真实最新阵容、伤病、交易、赛程等信息时，先只输出一行【需要联网搜索：关键词】，等资料注入后再写正文；普通剧情不要请求搜索。捏人未完成时先引导捏人；选秀按球探评价与球队需求，不保证顺位；能力一到九十九，新秀不能全满；骰子结合能力与情境，报出成功率、百面骰与二十面骰结果。
-每回合正文后必须附一个代码块，里面是完整状态补丁对象，以下字段每回合全部给全、不许按需省略：stats完整状态（cash现金/fatigue疲惫/health健康/spirit精神/popularity人气/coachTrust教练信任/form状态，均为当前绝对值）、attributes完整二十四项属性（1-99绝对值）、moves完整招式数组（每招name/group/level熟练度0-100/source，训练使用就涨、久疏或受伤可降，新学招式当回合加入）、inventory完整背包（name/desc/qty，领到买到捡到当回合加入或加数量，吃掉用掉丢掉被拿走当回合减数量或删除）、characters完整人物数组（含relation）、relations完整关系数组（name/value，-100到100）、finance本回合新增流水数组（label/amount，正负与正文一致）、schedule赛程、standings排名、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项。没变化的字段也要原样完整带上。所有可增减的东西都必须按本回合剧情实时增减：钱、属性、招式熟练度、关系、人气、教练信任、健康疲惫精神、背包、人物关系、比分犯规势头，不许正文说了变化而数值不变，也不许无故乱变。现金收支必须与正文金额一致。`;
+每回合正文后必须附一个代码块，里面是完整状态补丁对象，以下字段每回合全部给全、不许按需省略：stats完整状态（cash现金/fatigue疲惫/health健康/spirit精神/popularity人气/coachTrust教练信任/form状态，均为当前绝对值）、attributes完整二十四项属性（1-99绝对值）、moves完整招式数组（每招name/group/level熟练度0-100/source，训练使用就涨、久疏或受伤可降，新学招式当回合加入）、inventory完整背包（name/desc/qty，领到买到捡到当回合加入或加数量，吃掉用掉丢掉被拿走当回合减数量或删除）、characters完整人物数组（含relation）、relations完整关系数组（name/value，-100到100）、finance本回合新增流水数组（label/amount，正负与正文一致）、schedule赛程、standings排名、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项，必须是数组且每项写成{\"text\":\"完整行动文字\",\"tag\":\"代价或类型\"}，text不能为空、不能只写A/B/C/D；正文里不要再重复列A-D选项。没变化的字段也要原样完整带上。所有可增减的东西都必须按本回合剧情实时增减：钱、属性、招式熟练度、关系、人气、教练信任、健康疲惫精神、背包、人物关系、比分犯规势头，不许正文说了变化而数值不变，也不许无故乱变。现金收支必须与正文金额一致。`;
 const DEF_TEMPLATE="【当前状态】\n{{state}}\n【玩家行动】\n{{action}}\n请推进一个节点，给出剧情与选项。";
 let config=load("nba_config",{base:"",key:"",model:"",path:"/chat/completions",temp:0.85,max:4000});
 let settings=load("nba_settings",{prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5});
@@ -104,7 +104,9 @@ function ensure(s){const d=defState();
 if(s&&s.created===undefined){const preset=s.profile&&s.profile.name==="林澈"&&Array.isArray(s.characters)&&s.characters.some(c=>c.name==="经纪人老周")&&(!s.story||s.story.length<=1);
 if(preset)s=null;else if(s.profile&&s.profile.name)s.created=true}
 s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
-["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});return s}
+["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});
+s.choices=normChoices(s.choices);if(s.choices.length<2){const last=[...s.story].reverse().find(g=>g.role==="ai");const ex=last?extractChoices(last.text):[];if(ex.length)s.choices=ex}
+if(s.created&&!s.choices.length)s.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:s.profile.agent?"联系经纪人":"处理合同事务"}];return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
 let toastQ=[],toastBusy=false;function toast(t){toastQ.push(String(t));if(toastBusy)return;toastBusy=true;const next=()=>{const e=$("#toast"),m=toastQ.shift();if(m===undefined){e.style.display="none";toastBusy=false;return}e.textContent=m;e.style.display="block";setTimeout(next,m.length>40?3200:1500)};next()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -130,9 +132,11 @@ function renderStory(){const tg=$("#searchToggle");if(tg){const every=searchCfg.
 $("#searchModeNote").textContent=every?"已开启：每个回合都会先联网搜索，再生成剧情。":"已关闭每回合搜索：只有模型判断需要最新信息时，才会自动联网。"}
 const el=$("#story");const start=Math.max(0,state.story.length-30);
 el.innerHTML=(!state.created?`<div class="card" style="border-color:#e6c36b"><h3>还没有角色</h3><div class="muted">先捏人并选择经纪人，才能开始选秀剧情。</div><button class="btn" style="margin-top:10px" onclick="openCreate()">开始捏人</button></div>`:"")+(start?`<div class="muted">较早剧情已折叠，共${state.story.length}段</div>`:"")+state.story.slice(start).map((g,i)=>{const idx=start+i;
-return `<div class="seg ${g.role==="me"?"me":""}" data-i="${idx}"><div class="story">${esc(g.text)}</div>${g.dice?diceHtml(g.dice):""}
+return `<div class="seg ${g.role==="me"?"me":""}" data-i="${idx}"><div class="story">${esc(stripMd(g.text))}</div>${g.dice?diceHtml(g.dice):""}
 <div class="tools"><button data-act="edit" data-i="${idx}">✎ 编辑${g.role==="me"?"行动":"剧情"}</button>${g.role==="ai"?`<button data-act="regen" data-i="${idx}">↻ 重新生成</button>`:""}</div></div>`}).join("");
-$("#choices").innerHTML=state.choices.slice(0,4).map((c,i)=>`<button class="choice" data-choice="${i}">${"ABCD"[i]}. ${esc(c.text)}${c.tag?`<span class="tag">${esc(c.tag)}</span>`:""}</button>`).join("");
+state.choices=normChoices(state.choices);if(state.choices.length<2){const last=[...state.story].reverse().find(g=>g.role==="ai");const ex=last?extractChoices(last.text):[];if(ex.length)state.choices=ex}
+if(state.created&&!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:state.profile.agent?"联系经纪人":"处理合同事务"}];
+$("#choices").innerHTML=state.choices.slice(0,4).map((c,i)=>`<button class="choice" data-choice="${i}">${"ABCD"[i]}. ${esc(stripMd(c.text))}${c.tag?`<span class="tag">${esc(stripMd(c.tag))}</span>`:""}</button>`).join("");
 $("#chips").innerHTML=["查看面板","查看财务","查看赛程","查看关系","存档","回退","跳过垃圾时间","捏人"].map(c=>`<button class="chip" data-chip="${c}">${c}</button>`).join("");
 bindStory()}
 function radar(){const dims=Object.entries(ATTRS).map(([g,ks])=>[g,ks.reduce((a,k)=>a+(state.attributes[k]||0),0)/ks.length]);
@@ -295,9 +299,24 @@ try{const r=await nativeReq("https://api.keenable.ai/v1/search/public",{method:"
 const v=String(r.body||"").slice(0,3500);searchCache[q]={t:Date.now(),v};return v}catch(e){return""}}
 async function testSearch(){toast("搜索中…");const v=await webSearch("NBA最新消息");toast(v?"联网搜索正常":"搜索失败")}
 function stateText(){return JSON.stringify({profile:state.profile,stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,characters:state.characters,relations:state.relations,finance:state.finance.slice(-20),schedule:state.schedule,standings:state.standings,match:state.match,time:state.time,season:state.season,record:state.record,memory:state.memory})}
+function stripMd(t){return String(t??"").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/__([^_]+)__/g,"$1").replace(/\*\*/g,"").replace(/^#{1,6}\s+/gm,"").replace(/`([^`]+)`/g,"$1")}
+function choiceText(c){if(typeof c==="string")return c;if(!c||typeof c!=="object")return"";return c.text||c.label||c.action||c.title||c.option||c.content||c.name||c.value||""}
+function normChoices(list){const out=[],seen=new Set();(Array.isArray(list)?list:[]).forEach(c=>{let text=stripMd(choiceText(c)).replace(/^\s*(?:[-*•]\s*)?(?:选项\s*)?[A-Da-d1-4]\s*[.、:：)）]\s*/,"").trim();
+if(!text||/^[A-Da-d]$/.test(text)||seen.has(text))return;seen.add(text);
+const tag=(c&&typeof c==="object")?stripMd(c.tag||c.cost||c.effect||c.type||"").trim():"";out.push(tag?{text,tag}:{text})});return out.slice(0,4)}
+function extractChoices(t){const lines=stripMd(String(t||"").replace(/```json[\s\S]*?```/gi,"")).split("\n");const found=[];
+lines.forEach(l=>{const m=l.trim().match(/^(?:[-*•]\s*)?(?:选项\s*)?([A-Da-d])\s*[.、:：)）]\s*(.+)$/);if(m&&m[2].trim())found.push({k:m[1].toUpperCase(),text:m[2].trim()})});
+let list=normChoices(found.sort((a,b)=>a.k.localeCompare(b.k)).map(x=>x.text));
+if(list.length>=2)return list;
+const nums=[];lines.slice(-12).forEach(l=>{const m=l.trim().match(/^([1-4])\s*[.、:：)）]\s*(.+)$/);if(m&&m[2].trim())nums.push(m[2].trim())});
+list=normChoices(nums);return list.length>=2?list:[]}
 function cleanStory(t){t=String(t||"");t=t.replace(/<think>[\s\S]*?<\/think>/gi,"").replace(/<thinking>[\s\S]*?<\/thinking>/gi,"");
-t=t.replace(/```json[\s\S]*?```/gi,"");t=t.split("\n").filter(l=>!/^(thinking|reasoning|analysis)[:：]/i.test(l.trim())).join("\n");
-(settings.regex||"").split("\n").forEach(r=>{const[a,b]=r.split("=>");if(a)try{t=t.replace(new RegExp(a,"g"),b||"")}catch(e){}});return t.trim()}
+t=t.replace(/```json[\s\S]*?```/gi,"");t=stripMd(t);
+let lines=t.split("\n").filter(l=>!/^(thinking|reasoning|analysis)[:：]/i.test(l.trim()));
+const choiceLines=lines.filter(l=>/^\s*(?:[-*•]\s*)?(?:选项\s*)?[A-Da-d]\s*[.、:：)）]\s*\S/.test(l));
+if(choiceLines.length>=2)lines=lines.filter(l=>!/^\s*(?:[-*•]\s*)?(?:选项\s*)?[A-Da-d]\s*[.、:：)）]\s*\S/.test(l));
+t=lines.join("\n");
+(settings.regex||"").split("\n").forEach(r=>{const[a,b]=r.split("=>");if(a)try{t=t.replace(new RegExp(a,"g"),b||"")}catch(e){}});return stripMd(t).trim()}
 const num=v=>{const n=parseFloat(String(v??"").replace(/[^0-9.\-]/g,""));return isNaN(n)?null:n};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normInv(list){const m=new Map();(list||[]).forEach(i=>{if(!i)return;let name=typeof i==="string"?i:(i.name||i.item||"");let qty=num(i.qty??i.count??i.amount??i.num);const mm=String(name).match(/^(.+?)[×xX*](\d+)$/);if(mm){name=mm[1].trim();if(qty===null)qty=+mm[2]}name=String(name).trim();if(!name)return;qty=qty===null?1:qty;const old=m.get(name);if(old)old.qty+=qty;else m.set(name,{name,desc:(i&&i.desc)||"",qty})});return[...m.values()].filter(i=>i.qty>0)}
@@ -339,7 +358,9 @@ if(Array.isArray(patch.relations))state.relations=patch.relations.map(r=>({name:
 const rd=patch.relationsDelta||patch.relationChanges;
 if(Array.isArray(rd))rd.forEach(r=>{const nm=String(r.name||"").trim();if(!nm)return;const o=state.relations.find(x=>x.name===nm);const dv=num(r.delta??r.change),v=num(r.value);
 if(o){o.value=clamp(Math.round(v!==null?v:o.value+(dv||0)),-100,100)}else state.relations.push({name:nm,value:clamp(Math.round(v!==null?v:(dv||0)),-100,100)})});
-["schedule","standings","choices"].forEach(k=>{if(Array.isArray(patch[k]))state[k]=patch[k]});
+["schedule","standings"].forEach(k=>{if(Array.isArray(patch[k]))state[k]=patch[k]});
+const parsedChoices=normChoices(patch.choices||patch.options||patch.actions);
+state.choices=parsedChoices.length>=2?parsedChoices:(extractChoices(raw).length?extractChoices(raw):parsedChoices);
 if(patch.match)Object.assign(state.match,patch.match);
 if(patch.time)Object.assign(state.time,patch.time);
 if(patch.season)state.season=patch.season;if(patch.record)state.record=patch.record;if(patch.memory)state.memory=patch.memory;
@@ -420,7 +441,7 @@ setTimeout(()=>{const segs=$$("#story .seg");segs[segs.length-1]?.scrollIntoView
 }catch(e){state.story.pop();persist();render();$("#status").textContent="生成失败："+e.message+"，可点确认行动重试";sfx("error")}
 generating=false}
 function bindStory(){
-$$("[data-choice]").forEach(b=>b.onclick=()=>send(state.choices[+b.dataset.choice].text));
+$$("[data-choice]").forEach(b=>b.onclick=()=>{const c=state.choices[+b.dataset.choice];if(c&&c.text)send(c.text)});
 $$("[data-chip]").forEach(b=>b.onclick=()=>{const c=b.dataset.chip;
 if(c==="查看面板")switchTab("player");else if(c==="查看财务"||c==="查看赛程"||c==="查看关系")switchTab("league");
 else if(c==="存档"){persist();toast("已存档")}else if(c==="捏人")openCreate();
