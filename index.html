@@ -79,6 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;b
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const APP_VER="数值修复版 12-22 18:15";
 const TEAMS=["凯尔特人","篮网","尼克斯","七十六人","猛龙","公牛","骑士","活塞","步行者","雄鹿","热火","魔术","老鹰","黄蜂","奇才","掘金","森林狼","雷霆","开拓者","爵士","勇士","快船","湖人","太阳","国王","独行侠","火箭","灰熊","鹈鹕","马刺"];
 const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投篮:["三分","中距离","罚球","上篮","抛投","背身"],组织:["传球","组织","挡拆","突破","无球","决策"],防守:["单防","协防","护框","抢断","盖帽","篮板"]};
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
@@ -96,8 +97,10 @@ if(typeof settings.prompt!=="string"||!settings.prompt)settings.prompt=DEF_PROMP
 if(typeof settings.template!=="string"||!settings.template)settings.template=DEF_TEMPLATE;
 searchCfg={on:true,mode:"model",provider:"keenable",key:"",...(searchCfg&&typeof searchCfg==="object"?searchCfg:{})};
 models=Array.isArray(models)?models.filter(m=>m!=null).map(String):[];
-function load(k,d){try{const f=window.AndroidSave&&AndroidSave.load(k);if(f)return JSON.parse(f)}catch(e){} try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
-function saveKey(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){} try{window.AndroidSave&&AndroidSave.save(k,JSON.stringify(v))}catch(e){}}
+function load(k,d){let fv=null,lv=null;try{const f=window.AndroidSave&&AndroidSave.load(k);if(f)fv=JSON.parse(f)}catch(e){} try{lv=JSON.parse(localStorage.getItem(k))}catch(e){}
+if(fv&&lv&&typeof fv==="object"&&typeof lv==="object"){const ft=+fv._savedAt||0,lt=+lv._savedAt||0;if(ft||lt)return lt>ft?lv:fv;return fv}
+return fv||lv||d}
+function saveKey(k,v){if(v&&typeof v==="object"&&!Array.isArray(v))v._savedAt=Date.now();try{localStorage.setItem(k,JSON.stringify(v))}catch(e){} try{window.AndroidSave&&AndroidSave.save(k,JSON.stringify(v))}catch(e){}}
 const CN={nba_config:"接口配置",nba_settings:"提示词设置",nba_search:"联网搜索",nba_models:"模型列表"};
 function defState(){const at={};Object.values(ATTRS).flat().forEach((a,i)=>at[a]=62+((i*7)%24));
 return {created:false,profile:{name:"",age:"",gender:"",race:"",skinTone:"",height:"",weight:"",hometown:"",job:"",look:"",personality:"",background:"",skills:"",health:"",position:"",number:"",team:"未选秀",tag:"待捏人",agent:"",agentType:""},
@@ -128,7 +131,7 @@ let tab="story";
 function switchTab(t){tab=t;$$(".page").forEach(p=>p.classList.remove("on"));$("#page-"+t).classList.add("on");
 $$("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));$("#fab").style.display=t==="story"?"block":"none";render()}
 function render(){renderHead();if(tab==="story")renderStory();else if(tab==="player")renderPlayer();else if(tab==="moves")renderMoves();else if(tab==="league")renderLeague();else renderSettings()}
-function renderHead(){const p=state.profile,s=state.stats;$("#hmeta").textContent=state.season+" · "+fmtTime()+" · "+p.team+" · "+state.record;
+function renderHead(){const p=state.profile,s=state.stats;$("#hmeta").textContent=APP_VER+" · "+state.season+" · "+fmtTime()+" · "+p.team+" · "+state.record;
 $("#hcash").textContent="$"+Number(s.cash).toLocaleString();$("#storyTime").textContent=fmtTime();
 $("#heroTitle").textContent=state.created?p.name+" · "+p.number+"号 · "+p.position:"先捏人，再进选秀夜";$("#heroSub").textContent=state.created?p.team+" · "+p.tag+" · 综合"+ovr()+" · 经纪人："+(p.agent||p.agentType||"未选"):"没有预设角色，也没有预设经纪人，全部由你自己选。";
 const m=state.match,h=$("#hud");h.className=m.on?"on":"";h.id="hud";
@@ -162,12 +165,13 @@ function renderPlayer(){const p=state.profile;
 $("#player").innerHTML=`<div class="card" id="profileCard"><h3>个人面板2 · ${esc(p.name)} <span class="badge S">综合 ${ovr()}</span> <span class="badge B">${esc(p.tag)}</span></h3>
 <div class="muted">${esc(p.position)} · ${p.number}号 · ${esc(p.team)} · ${p.age}岁 · ${esc(p.gender)} · ${esc(p.race)} · ${esc(p.skinTone)}<br>${esc(p.height)} / ${esc(p.weight)} · 家乡${esc(p.hometown)} · ${esc(p.job)}<br>外貌：${esc(p.look)}<br>性格：${esc(p.personality)}<br>背景：${esc(p.background)}<br>技能：${esc(p.skills)} · 健康：${esc(p.health)}<br>经纪人：${esc(p.agent||"未选")}（${esc(p.agentType||"未选类型")}）</div>
 ${radar()}<div class="row"><button class="btn2" onclick="openCreate()">${state.created?"改资料":"开始捏人"}</button></div></div>
-${Object.entries(ATTRS).map(([g,ks])=>`<div class="card"><h3>${g}</h3>${ks.map(k=>{const v=state.attributes[k];return `<div class="attr"><span>${k}</span><span><span class="badge ${grade(v)}">${grade(v)}</span> <b class="num">${v}</b></span></div>`}).join("")}</div>`).join("")}
+<div class="card"><h3>手动改面板</h3><div class="muted">不用等AI：点属性旁边的 － ＋ 直接改，或点数字输入。改完立刻存档，AI下一回合按新数值走。也可以在自由行动里写「速度 C 60」整表发，发送瞬间就落面板。</div><button class="btn2" style="margin-top:8px" onclick="openAttrPaste()">粘贴整表更新属性</button></div>
+${Object.entries(ATTRS).map(([g,ks])=>`<div class="card"><h3>${g}</h3>${ks.map(k=>{const v=state.attributes[k];return `<div class="attr"><span>${k}</span><span><span class="badge ${grade(v)}">${grade(v)}</span> <button class="chip" onclick="bumpAttr('${k}',-1)">－</button> <button class="chip num" onclick="setAttr('${k}')">${v}</button> <button class="chip" onclick="bumpAttr('${k}',1)">＋</button></span></div>`}).join("")}</div>`).join("")}
 <div class="card" id="bagCard"><h3>背包</h3>${state.inventory.length?state.inventory.map(i=>`<div class="attr"><span>${esc(i.name)} <span class="muted">${esc(i.desc||"")}</span></span><b>×${i.qty||1}</b></div>`).join(""):'<div class="muted">空</div>'}</div>
 <div class="card"><h3>人物</h3>${state.characters.map(c=>`<div class="attr"><span>${esc(c.name)} <span class="muted">${esc(c.role||"")} ${esc(c.note||"")}</span></span><b class="num">${c.relation??""}</b></div>`).join("")||'<div class="muted">暂无</div>'}</div>`}
 function moveGrade(v){return v>=90?"大师":v>=75?"专家":v>=60?"精通":v>=40?"熟练":v>=20?"入门":"未掌握"}
 function renderMoves(){$("#moves").innerHTML=`<div class="card"><h3>招式熟练度</h3>${["进攻","防守","组织"].map(g=>`<h3 style="margin-top:16px">${g}招式</h3>`+
-state.moves.filter(m=>m.group===g).map(m=>`<div class="move"><div class="attr" style="border:0"><span>${esc(m.name)} <span class="muted">${esc(m.source||"")}</span></span><b>${moveGrade(m.level)} <span class="num">${m.level}</span></b></div><div class="bar"><i style="width:${m.level}%"></i></div></div>`).join("")).join("")}</div>`}
+state.moves.filter(m=>m.group===g).map(m=>`<div class="move"><div class="attr" style="border:0"><span>${esc(m.name)} <span class="muted">${esc(m.source||"")}</span></span><span><b>${moveGrade(m.level)}</b> <button class="chip" onclick="bumpMove('${esc(m.name)}',-1)">－</button> <b class="num">${m.level}</b> <button class="chip" onclick="bumpMove('${esc(m.name)}',1)">＋</button></span></div><div class="bar"><i style="width:${m.level}%"></i></div></div>`).join("")).join("")}</div>`}
 function renderLeague(){$("#league").innerHTML=`
 <div class="card"><h3>财务</h3><div class="attr"><span>现金存款</span><b class="num">$${Number(state.stats.cash).toLocaleString()}</b></div>
 ${(Array.isArray(state.finance)?state.finance:[]).slice(-12).reverse().map(f=>`<div class="attr"><span>${esc(f.label)}</span><b class="num" style="color:${f.amount>=0?"#3bb273":"#e4483f"}">${f.amount>=0?"+":""}${f.amount}</b></div>`).join("")}</div>
@@ -177,7 +181,7 @@ ${(Array.isArray(state.finance)?state.finance:[]).slice(-12).reverse().map(f=>`<
 function mic(name){name=String(name??"");const n=name.toLowerCase();const map=[["deepseek","D","#4d6bfe"],["qwen","Q","#6c3ce9"],["gpt","G","#10a37f"],["claude","C","#d97757"],["gemini","G","#4285f4"],["llama","L","#0082fb"],["mistral","M","#ff7000"],["nvidia","N","#76b900"],["glm","Z","#3859ff"],["kimi","K","#111"],["auto","A","#c8772c"]];
 for(const[k,l,c]of map)if(n.includes(k))return[l,c];return[(name[0]||"?").toUpperCase(),"#3d5878"]}
 function renderSettings(){$("#settings").innerHTML=`
-<div class="card"><h3>接口配置（输入自动保存）</h3>
+<div class="card"><h3>接口配置（输入自动保存）</h3><div class="muted">当前版本：${APP_VER}（看不到这行就是旧页面，完全关掉软件重开）</div>
 <label>接口地址</label><input id="cfgBase" value="${esc(config.base)}" placeholder="https://…/v1">
 <label>密钥</label><input id="cfgKey" type="password" value="${esc(config.key)}">
 <label>当前模型</label><input id="cfgModel" value="${esc(config.model)}">
@@ -214,7 +218,7 @@ $$("#settings textarea,#settings input[type=checkbox],#settings input[type=range
 $$("[data-model]").forEach(b=>b.onclick=()=>{config.model=b.dataset.model;saveKey("nba_config",config);renderSettings();sfx("click")});
 $("#imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{state=ensure(JSON.parse(t));persist();switchTab("story");toast("导入成功")}).catch(()=>toast("导入失败"))};
 $("#cheatFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{settings.cheat=t;settings.cheatOn=true;saveKey("nba_settings",settings);renderSettings();toast("作弊器已装入并开启，共 "+t.length+" 字")}).catch(()=>toast("作弊器导入失败"))}}
-function switchSlot(i){persist();slot=i;state=ensure(load("nba_slot"+i,null));persist();switchTab("story");toast("已切换存档"+i)}
+function switchSlot(i){persist();slot=i;state=ensure(load("nba_slot"+i,null));scanLastPlayerAction();persist();switchTab("story");toast("已切换存档"+i)}
 function newGame(){if(!confirm("新开局会覆盖当前存档，确定？"))return;state=defState();persist();switchTab("story");openCreate()}
 function exportSave(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));a.download="NBA存档"+slot+".json";a.click()}
 let AC=null,ambNodes=null;
@@ -427,6 +431,17 @@ return{attrs,attrDeltas:{},moves:(p.moves||[]).map(mv=>{const o=state.moves.find
 function applyTextUpdates(text,prefix){const p=parseTextUpdates(text);
 const changes=applyParsedUpdates(p,false);toastUpdates(changes,prefix||"面板已更新：");return p}
 
+function bumpAttr(k,d){state.attributes[k]=clamp(Math.round(state.attributes[k]+d),1,99);persist();render();toast(k+" → "+state.attributes[k])}
+function setAttr(k){const v=prompt("输入"+k+"数值（1-99）",state.attributes[k]);if(v===null)return;const n=parseInt(v,10);if(isNaN(n)){toast("请输入数字");return}state.attributes[k]=clamp(n,1,99);persist();render();toast(k+" → "+state.attributes[k])}
+function bumpMove(name,d){const m=state.moves.find(x=>x.name===name);if(!m)return;m.level=clamp(Math.round(m.level+d),0,100);persist();render();toast(name+" 熟练度 → "+m.level)}
+function openAttrPaste(){openModal(`<h3>粘贴整表更新属性</h3><div class="muted">把「速度 C 60」这种整表粘进来，点应用立刻改面板，不用发给AI。</div><textarea id="attrPaste" rows="12" placeholder="速度 C 60\n爆发 C 68\n力量 C+ 70"></textarea><button class="btn" onclick="applyAttrPaste()">应用到面板</button>`)}
+function applyAttrPaste(){const v=$("#attrPaste").value;const p=parseTextUpdates(v);if(!hasTextUpdates(p)){toast("没识别到属性，检查格式如：速度 C 60");return}const ch=applyParsedUpdates(p,false);persist();closeModal();render();toastUpdates(ch,"已更新面板：");if(!ch.length)toast("数值与面板相同，无变化")}
+function scanLastPlayerAction(){try{const story=Array.isArray(state.story)?state.story:[];
+for(let i=story.length-1;i>=0;i--){const g=story[i];if(!g||g.role!=="me")continue;const p=parseTextUpdates(g.text);
+if(!hasTextUpdates(p))continue;const sig=i+":"+String(g.text).length+":"+Object.keys(p.attrs).length;
+if(state._panelScanSig===sig)return;state._panelScanSig=sig;
+const ch=applyParsedUpdates(p,true);if(ch.length){persist();setTimeout(()=>toastUpdates(ch,"已按你上次输入更新面板："),600)}else persist();
+return}}catch(e){}}
 function parsePatch(raw){raw=String(raw??"");let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"(?:stats|attributes|moves)"[\s\S]*\})\s*$/);
 if(m)try{patch=JSON.parse(m[1])}catch(e){}
 const before=JSON.parse(JSON.stringify({stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,relations:state.relations,characters:state.characters,match:state.match}));
@@ -535,10 +550,11 @@ if(!l||l==="[DONE]")return;try{const j=JSON.parse(l);const c=j.choices&&j.choice
 out+=(c&&(c.delta&&c.delta.content||c.message&&c.message.content||c.text))||""}catch(e){}});
 if(out)return out;try{const j=JSON.parse(buf);return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||"")}catch(e){return buf}}
 function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(t)}
-async function send(action,opts={}){action=String(action??"");if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
+async function send(action,opts={}){action=String(action??"");if(generating)return;
+const __early=parseTextUpdates(action);if(hasTextUpdates(__early)&&!opts.retry){const __ch=applyParsedUpdates(__early,false);pendingPlayerUpdates=snapshotPending(__early);persist();render();toastUpdates(__ch,"已按你的输入更新面板：");if(!__ch.length)toast("面板已是这些数值")}
+if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
 generating=true;sfx("bounce");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
-const __pu=parseTextUpdates(action);if(hasTextUpdates(__pu)){toastUpdates(applyParsedUpdates(__pu,false),"已按你的输入更新面板：");pendingPlayerUpdates=snapshotPending(__pu);persist();render()}
 state.story.push({role:"ai",text:"",snap});renderStory();
 const last=$("#story .seg:last-child .story");if(last)last.id="streamSeg";
 try{const raw=await callAi(action,opts.hidden);const patch=parsePatch(raw);
@@ -586,6 +602,6 @@ if(j==="panel1"){const e=$("#statsCard");e.scrollIntoView({behavior:"smooth"});e
 else if(j==="panel2"){switchTab("player");setTimeout(()=>$("#profileCard")?.scrollIntoView({behavior:"smooth"}),50)}
 else if(j==="bag"){switchTab("player");setTimeout(()=>$("#bagCard")?.scrollIntoView({behavior:"smooth"}),50)}
 else{const segs=$$("#story .seg");const e=segs[segs.length-1];e?.scrollIntoView({behavior:"smooth"});e?.classList.add("hl");setTimeout(()=>e?.classList.remove("hl"),1400)}});
-state=ensure(load("nba_slot"+slot,null));persist();render();
+state=ensure(load("nba_slot"+slot,null));scanLastPlayerAction();persist();render();
 </script>
 </body></html>
