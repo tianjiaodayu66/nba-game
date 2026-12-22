@@ -84,7 +84,7 @@ const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投�
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
 铁律：不做爽文，会打铁失误被帽被按板凳受伤被交易亏钱；一次只推进一个决策节点，等玩家输入；比赛按回合打，玩家在场至少十二个关键回合，垃圾时间要标注快进；真实球队与球员用中文名，不确定的号码数据合同标注待核实，不许编造；世界是活的，每比赛日给其他场次与排名变化；场外每一笔钱记账并影响比赛；NPC没有上帝视角不能出戏，只知道亲眼见、听人说与传闻，不知道面板数值、隐藏物品、玩家想法、作弊与未来剧情，性格一致，态度变化要有具体原因；队友对手要有具体动作台词数据情绪，赛后有评分与球迷媒体反馈。
 需要真实最新阵容、伤病、交易、赛程等信息时，先只输出一行【需要联网搜索：关键词】，等资料注入后再写正文；普通剧情不要请求搜索。捏人未完成时先引导捏人；选秀按球探评价与球队需求，不保证顺位；能力一到九十九，新秀不能全满；骰子结合能力与情境，报出成功率、百面骰与二十面骰结果。
-每回合正文后必须附一个代码块，里面是完整状态补丁对象，以下字段每回合全部给全、不许按需省略：stats完整状态（cash现金/fatigue疲惫/health健康/spirit精神/popularity人气/coachTrust教练信任/form状态，均为当前绝对值）、attributes完整二十四项属性（1-99绝对值）、moves完整招式数组（每招name/group/level熟练度0-100/source，训练使用就涨、久疏或受伤可降，新学招式当回合加入）、inventory完整背包（name/desc/qty，领到买到捡到当回合加入或加数量，吃掉用掉丢掉被拿走当回合减数量或删除）、characters完整人物数组（含relation）、relations完整关系数组（name/value，-100到100）、finance本回合新增流水数组（label/amount，正负与正文一致）、schedule赛程、standings排名、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项，必须是数组且每项写成{\"text\":\"完整行动文字\",\"tag\":\"代价或类型\"}，text不能为空、不能只写A/B/C/D；正文里不要再重复列A-D选项。没变化的字段也要原样完整带上。所有可增减的东西都必须按本回合剧情实时增减：钱、属性、招式熟练度、关系、人气、教练信任、健康疲惫精神、背包、人物关系、比分犯规势头，不许正文说了变化而数值不变，也不许无故乱变。现金收支必须与正文金额一致。`;
+每回合正文后必须附一个代码块，里面是完整状态补丁对象，以下字段每回合全部给全、不许按需省略：stats完整状态（cash现金/fatigue疲惫/health健康/spirit精神/popularity人气/coachTrust教练信任/form状态，均为当前绝对值）、attributes完整二十四项属性（1-99绝对值）、moves完整招式数组（每招name/group/level熟练度0-100/source，训练使用就涨、久疏或受伤可降，新学招式当回合加入）、inventory完整背包（name/desc/qty，领到买到捡到当回合加入或加数量，吃掉用掉丢掉被拿走当回合减数量或删除）、characters完整人物数组（含relation）、relations完整关系数组（name/value，-100到100）、finance本回合新增流水数组（label/amount，正负与正文一致）、schedule赛程、standings排名、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项，必须是数组且每项写成{\"text\":\"完整行动文字\",\"tag\":\"代价或类型\"}，text不能为空、不能只写A/B/C/D；正文里不要再重复列A-D选项。没变化的字段也要原样完整带上。所有可增减的东西都必须按本回合剧情实时增减：钱、属性、招式熟练度、关系、人气、教练信任、健康疲惫精神、背包、人物关系、比分犯规势头，不许正文说了变化而数值不变，也不许无故乱变。现金收支必须与正文金额一致。玩家行动或正文里只要写明属性数值（如速度 C 60、三分提升到80）或招式熟练度（如后撤步三分熟练度65），必须原样采用为当前面板数值并写进JSON的attributes/moves，不许恢复成旧数值、不许只在正文提一句而面板不变；玩家当回合给出的数值优先于你记忆里的旧数值。`;
 const DEF_TEMPLATE="【当前状态】\n{{state}}\n【玩家行动】\n{{action}}\n请推进一个节点，给出剧情与选项。";
 let config=load("nba_config",{base:"",key:"",model:"",path:"/chat/completions",temp:0.85,max:4000});
 let settings=load("nba_settings",{prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5});
@@ -119,7 +119,7 @@ s.finance=s.finance.filter(f=>f&&typeof f==="object").map(f=>({label:String(f.la
 s.choices=normChoices(s.choices);if(s.choices.length<2){const last=[...s.story].reverse().find(g=>g.role==="ai");const ex=last?extractChoices(last.text):[];if(ex.length)s.choices=ex}
 if(s.created&&!s.choices.length)s.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:s.profile.agent?"联系经纪人":"处理合同事务"}];return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
-let toastQ=[],toastBusy=false;function toast(t){toastQ.push(String(t));if(toastBusy)return;toastBusy=true;const next=()=>{const e=$("#toast"),m=toastQ.shift();if(m===undefined){e.style.display="none";toastBusy=false;return}e.textContent=m;e.style.display="block";setTimeout(next,m.length>40?3200:1500)};next()}
+let toastQ=[],toastBusy=false;function toast(t){toastQ.push(String(t));if(toastBusy)return;toastBusy=true;const next=()=>{const e=$("#toast"),m=toastQ.shift();if(m===undefined){e.style.display="none";toastBusy=false;return}e.textContent=m;e.style.display="block";setTimeout(next,m.length>120?6500:m.length>40?3200:1500)};next()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function ovr(){const v=Object.values(state.attributes);return Math.round(v.reduce((a,b)=>a+b,0)/v.length)}
 function grade(v){return v>=90?"S":v>=80?"A":v>=70?"B":v>=60?"C":"D"}
@@ -333,6 +333,100 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normInv(list){const m=new Map();(list||[]).forEach(i=>{if(!i)return;let name=typeof i==="string"?i:(i.name||i.item||"");let qty=num(i.qty??i.count??i.amount??i.num);const mm=String(name).match(/^(.+?)[×xX*](\d+)$/);if(mm){name=mm[1].trim();if(qty===null)qty=+mm[2]}name=String(name).trim();if(!name)return;qty=qty===null?1:qty;const old=m.get(name);if(old)old.qty+=qty;else m.set(name,{name,desc:(i&&i.desc)||"",qty})});return[...m.values()].filter(i=>i.qty>0)}
 function applyDeltaList(cur,adds,removes){let list=normInv(cur);const add=normInv(adds);add.forEach(a=>{const o=list.find(i=>i.name===a.name);if(o){o.qty+=a.qty;if(a.desc)o.desc=a.desc}else list.push(a)});
 normInv(removes).forEach(r=>{const o=list.find(i=>i.name===r.name);if(o)o.qty-=r.qty});return list.filter(i=>i.qty>0)}
+
+// ---- text panel updates: parse attribute/move values written in player action or AI story ----
+const ATTR_ALIASES={"三分球":"三分","中投":"中距离","中距离投篮":"中距离","篮板球":"篮板","爆发力":"爆发","弹跳力":"弹跳","横移速度":"横移","背身单打":"背身","无球跑动":"无球","组织能力":"组织","传球能力":"传球","单人防守":"单防","协防能力":"协防","护框能力":"护框"};
+let pendingPlayerUpdates=null;
+function moveGroup(name){if(/防|抢断|盖帽|护框|横移|贴身|绕掩护|补防/.test(name))return"防守";if(/传|挡拆|组织|指挥|策应|分球/.test(name))return"组织";return"进攻"}
+function cleanMoveName(n){n=String(n||"").replace(/[《》「」\[\]()（）:：,，。；;、\s]/g,"");
+if(n.includes("了"))n=n.slice(n.lastIndexOf("了")+1);
+n=n.replace(/^(?:更新|他的|她的|你的|我的|他|她|你|我|教练|练了|训练了?|使用了?|用了|使出|打出|完成|招式|动作包|动作|技能|学会了?|掌握了?|解锁了?|领悟了?|新增|获得|新招式|新技能|把|将|的)+/,"");
+n=n.replace(/(?:的|熟练度)$/,"");return n}
+function parseTextUpdates(text){
+const out={attrs:{},attrDeltas:{},moves:[]};
+let t=String(text??"").replace(/```json[\s\S]*?```/gi,"").replace(/```[\s\S]*?```/g,"");
+if(!t.trim())return out;
+const names=[...Object.values(ATTRS).flat(),...Object.keys(ATTR_ALIASES)].sort((a,b)=>b.length-a.length);
+const nameRe=names.join("|");
+const lines=t.split("\n");
+const lineOf=idx=>{let a=t.lastIndexOf("\n",idx-1)+1,b=t.indexOf("\n",idx);if(b<0)b=t.length;return t.slice(a,b)};
+// absolute attributes: 速度 C 60 / 三分:80 / 速度提升到75 / 速度从60提升到75
+const cand=[];
+let re=new RegExp("("+nameRe+")\\s*(?:属性)?\\s*(?:从\\s*\\d{1,3}\\s*)?(提升到|提高到|涨到|升到|降到|下降到|变为|变成|调整为|更新为|改成|设为|设置为|[:：=])?\\s*([SABCD][+-]?)?\\s*[:：]?\\s*(\\d{1,3})(?![\\d%％])","g");
+let m;
+while((m=re.exec(t))){
+const attr=ATTR_ALIASES[m[1]]||m[1],conn=m[2]||"",grade=m[3]||"",v=+m[4];
+if(v<1||v>99)continue;
+const after=t[re.lastIndex]||"";
+if(/[分秒岁号次个场米]/.test(after)&&!grade&&!conn)continue;
+const line=lineOf(m.index),before=line.slice(0,line.indexOf(m[0])>=0?line.indexOf(m[0]):0);
+if(/对手|对方|防守人|对位/.test(before))continue;
+const lineStart=/^[\s\-•*·\d.、)）]*$/.test(before);
+const ctx=/更新|属性|面板|数值|调整|设定|改成|动作包/.test(line);
+cand.push({attr,v,strong:!!(grade||conn||lineStart||ctx)})}
+const many=cand.length>=3;
+cand.forEach(c=>{if(c.strong||many||c.v>=30)out.attrs[c.attr]=c.v});
+// attribute deltas: 速度+3 / 速度提升3点 / 三分下降2 (skip if absolute already given)
+re=new RegExp("("+nameRe+")\\s*(?:属性)?\\s*(提升|提高|增加|上涨|涨|下降|降低|减少|跌|\\+|-|＋|－)\\s*(\\d{1,2})\\s*(?:点)?(?!\\d)","g");
+while((m=re.exec(t))){
+const attr=ATTR_ALIASES[m[1]]||m[1];if(attr in out.attrs)continue;
+const line=lineOf(m.index);if(/对手|对方|防守人|对位/.test(line.slice(0,line.indexOf(m[0]))))continue;
+const neg=/下降|降低|减少|跌|-|－/.test(m[2]);out.attrDeltas[attr]=(out.attrDeltas[attr]||0)+(neg?-1:1)*(+m[3])}
+// moves: name + 熟练度 absolute/delta, 学会X熟练度N, 招式:X N, X N/100, list under 招式 header
+const moveMap=new Map();
+const addMove=(name,level,delta)=>{name=cleanMoveName(name);
+if(!name||name.length<2||name.length>16)return;
+if(Object.values(ATTRS).flat().includes(name))return;
+if(/^(熟练度|信息|更新|数值|属性|面板|招式|技能|动作|动作包)$/.test(name))return;
+const o=moveMap.get(name)||{name,level:null,delta:0};
+if(level!==null&&level!==undefined&&!isNaN(level))o.level=clamp(Math.round(level),0,100);
+if(delta)o.delta+=delta;moveMap.set(name,o)};
+const NM="([\\u4e00-\\u9fa5A-Za-z0-9·]{2,16}?)";
+re=new RegExp(NM+"\\s*(?:的)?熟练度\\s*(?:从\\s*\\d{1,3}\\s*)?(?:提升到|提高到|涨到|升到|降到|下降到|变为|变成|调整为|更新为|[:：=])?\\s*(\\d{1,3})(?![\\d%％])","g");
+while((m=re.exec(t)))addMove(m[1],+m[2],0);
+re=new RegExp(NM+"\\s*(?:的)?熟练度\\s*(提升|提高|增加|上涨|涨|下降|降低|减少|跌|\\+|-|＋|－)\\s*(\\d{1,2})\\s*(?:点)?(?!\\d)","g");
+while((m=re.exec(t))){const nm=cleanMoveName(m[1]);if(moveMap.has(nm)&&moveMap.get(nm).level!==null)continue;
+addMove(m[1],null,( /下降|降低|减少|跌|-|－/.test(m[2])?-1:1)*(+m[3]))}
+re=new RegExp("(?:学会|掌握|解锁|领悟|新增|获得)(?:了)?(?:新)?(?:招式|技能|动作)?[:：]?\\s*《?"+NM+"(?=》|，|,|、|。|；|;|\\s|熟练度|$)》?(?:[^。\\n]{0,16}?熟练度\\s*[:：]?\\s*(\\d{1,3}))?","g");
+while((m=re.exec(t)))addMove(m[1],m[2]!==undefined?+m[2]:null,0);
+re=new RegExp("(?:招式|动作包|技能)[:：]\\s*《?"+NM+"》?\\s*(?:熟练度)?\\s*[:：]?\\s*(\\d{1,3})(?:\\s*\\/\\s*100)?(?![\\d%％])","g");
+while((m=re.exec(t)))addMove(m[1],+m[2],0);
+re=new RegExp("^\\s*[-•*·]?\\s*《?"+NM+"》?\\s*[:：]\\s*(\\d{1,3})\\s*\\/\\s*100","gm");
+while((m=re.exec(t)))addMove(m[1],+m[2],0);
+let inMoves=false;
+lines.forEach(l=>{const s2=l.trim();
+if(/招式|动作包/.test(s2)&&/更新|信息|列表|[:：]|如下/.test(s2)){inMoves=true;return}
+if(/属性|面板数值/.test(s2)&&/更新|信息|列表|[:：]|如下/.test(s2)){inMoves=false;return}
+if(!inMoves)return;
+const mm=s2.match(/^[-•*·\d.、)）\s]*《?([\u4e00-\u9fa5A-Za-z0-9·]{2,16})》?\s*(?:熟练度)?\s*[:：]?\s*(\d{1,3})(?:\s*\/\s*100)?\s*$/);
+if(mm)addMove(mm[1],+mm[2],0)});
+out.moves=[...moveMap.values()];
+return out}
+function hasTextUpdates(p){return p&&(Object.keys(p.attrs).length||Object.keys(p.attrDeltas).length||p.moves.length)}
+function applyParsedUpdates(p,absoluteOnly){
+const changes=[];if(!p)return changes;
+Object.entries(p.attrs).forEach(([k,v])=>{const nv=clamp(Math.round(v),1,99);
+if(state.attributes[k]!==nv){changes.push(k+" "+state.attributes[k]+"→"+nv);state.attributes[k]=nv}});
+if(!absoluteOnly)Object.entries(p.attrDeltas).forEach(([k,d])=>{if(k in p.attrs)return;
+const nv=clamp(Math.round(state.attributes[k]+d),1,99);
+if(state.attributes[k]!==nv){changes.push(k+" "+state.attributes[k]+"→"+nv);state.attributes[k]=nv}});
+(p.moves||[]).forEach(mv=>{let o=state.moves.find(x=>x.name===mv.name);
+if(!o){o={name:mv.name,group:moveGroup(mv.name),level:0,source:"文本更新"};state.moves.push(o);
+const lv=mv.level!==null&&mv.level!==undefined?mv.level:clamp(mv.delta||0,0,100);
+o.level=clamp(Math.round(lv),0,100);changes.push("新招式 "+mv.name+" 熟练度"+o.level)}
+else if(mv.level!==null&&mv.level!==undefined){const nv=clamp(Math.round(mv.level),0,100);
+if(o.level!==nv){changes.push(mv.name+" 熟练度 "+o.level+"→"+nv);o.level=nv}}
+else if(mv.delta&&!absoluteOnly){const nv=clamp(Math.round(o.level+mv.delta),0,100);
+if(o.level!==nv){changes.push(mv.name+" 熟练度 "+o.level+"→"+nv);o.level=nv}}});
+return changes}
+function toastUpdates(changes,prefix){if(!changes.length)return;
+if(changes.length<=3)changes.forEach(c=>toast(prefix+c));
+else toast(prefix+"共"+changes.length+"项："+changes.join("、"))}
+function snapshotPending(p){const attrs={};[...Object.keys(p.attrs),...Object.keys(p.attrDeltas)].forEach(k=>attrs[k]=state.attributes[k]);
+return{attrs,attrDeltas:{},moves:(p.moves||[]).map(mv=>{const o=state.moves.find(x=>x.name===mv.name);return{name:mv.name,level:o?o.level:mv.level,delta:0}})}}
+function applyTextUpdates(text,prefix){const p=parseTextUpdates(text);
+const changes=applyParsedUpdates(p,false);toastUpdates(changes,prefix||"面板已更新：");return p}
+
 function parsePatch(raw){raw=String(raw??"");let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"(?:stats|attributes|moves)"[\s\S]*\})\s*$/);
 if(m)try{patch=JSON.parse(m[1])}catch(e){}
 const before=JSON.parse(JSON.stringify({stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,relations:state.relations,characters:state.characters,match:state.match}));
@@ -358,6 +452,8 @@ if(Array.isArray(md))md.forEach(x=>{const nm=String(x.name||"").trim();if(!nm)re
 if(o){if(lv!==null)o.level=lv;else if(dv!==null)o.level+=dv;if(x.group)o.group=x.group;if(x.source)o.source=x.source}
 else state.moves.push(normMove({...x,level:lv!==null?lv:Math.max(0,dv||0)}))});
 state.moves.forEach(mv=>mv.level=clamp(Math.round(mv.level),0,100));
+applyParsedUpdates(parseTextUpdates(raw),false);
+if(pendingPlayerUpdates){applyParsedUpdates(pendingPlayerUpdates,true);pendingPlayerUpdates=null}
 // inventory full or delta
 if(Array.isArray(patch.inventory))state.inventory=normInv(patch.inventory);
 const invAdd=patch.inventoryAdd||patch.addItems||patch.gainedItems||(patch.inventoryChanges&&patch.inventoryChanges.add);
@@ -442,6 +538,7 @@ function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(
 async function send(action,opts={}){action=String(action??"");if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
 generating=true;sfx("bounce");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
+const __pu=parseTextUpdates(action);if(hasTextUpdates(__pu)){toastUpdates(applyParsedUpdates(__pu,false),"已按你的输入更新面板：");pendingPlayerUpdates=snapshotPending(__pu);persist();render()}
 state.story.push({role:"ai",text:"",snap});renderStory();
 const last=$("#story .seg:last-child .story");if(last)last.id="streamSeg";
 try{const raw=await callAi(action,opts.hidden);const patch=parsePatch(raw);
@@ -449,7 +546,7 @@ state.story[state.story.length-1]={role:"ai",text:cleanStory(raw)||"（模型没
 if(!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:state.profile.agent?"联系经纪人":"处理合同事务"}];
 persist();render();sfx(state.match&&state.match.clutch?"buzzer":(patch.dice&&patch.dice.roll>patch.dice.successRate)?"whistle":"done");$("#status").textContent="";
 setTimeout(()=>{const segs=$$("#story .seg");segs[segs.length-1]?.scrollIntoView({behavior:"smooth"})},50);
-}catch(e){state.story.pop();persist();render();$("#status").textContent="生成失败："+e.message+"，可点确认行动重试";sfx("error")}
+}catch(e){pendingPlayerUpdates=null;state.story.pop();persist();render();$("#status").textContent="生成失败："+e.message+"，可点确认行动重试";sfx("error")}
 generating=false}
 function bindStory(){
 $$("[data-choice]").forEach(b=>b.onclick=()=>{const c=state.choices[+b.dataset.choice];if(c&&c.text)send(c.text)});
@@ -477,9 +574,9 @@ function saveEdit(i,regenAfter){const v=$("#editText").value.trim();if(!v){toast
 const g=state.story[i];const isMe=g.role==="me";
 if(i<state.story.length-1&&regenAfter&&!confirm("编辑中间内容会删除后面的剧情，确定？"))return;
 g.text=v;closeModal();
-if(regenAfter){const snap=state.story[i+1]?.snap||g.snap;restore(snap);state.story=(Array.isArray(state.story)?state.story:[]).slice(0,i+1);persist();render();
+if(regenAfter){const snap=state.story[i+1]?.snap||g.snap;restore(snap);if(!isMe){const __ep=parseTextUpdates(v);if(hasTextUpdates(__ep)){applyParsedUpdates(__ep,false);pendingPlayerUpdates=snapshotPending(__ep)}}state.story=(Array.isArray(state.story)?state.story:[]).slice(0,i+1);persist();render();
 send(isMe?v:"【续写】以上文编辑后剧情为唯一事实，继续推进一个节点，不要恢复旧版本。",{hidden:!isMe,retry:isMe})}
-else{persist();render();toast("已保存")}}
+else{applyTextUpdates(v,"已按编辑更新面板：");persist();render();toast("已保存")}}
 $("#sendBtn").onclick=()=>{const v=$("#free").value.trim();if(!v){toast("先选选项或输入行动");return}$("#free").value="";send(v)};
 $$("#tabs button").forEach(b=>b.onclick=()=>{switchTab(b.dataset.tab);sfx("click")});
 $("#fabBtn").onclick=()=>{const m=$("#fabMenu");m.classList.toggle("on");$("#fabBtn").textContent=m.classList.contains("on")?"×":"＋"};
