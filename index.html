@@ -175,8 +175,8 @@ function renderSettings(){$("#settings").innerHTML=`
 <label><input type="checkbox" id="cheatOn" ${settings.cheatOn?"checked":""} style="width:auto"> 开启作弊器（董帝作弊器）</label>
 <textarea id="setCheat" rows="4" placeholder="把作弊器文件导入到这里，或直接粘贴作弊规则">${esc(settings.cheat)}</textarea>
 <div class="row"><button class="btn2" onclick="document.getElementById('cheatFile').click()">导入作弊器文件</button><button class="btn2" onclick="clearCheat()">清空作弊器</button></div>
-<input type="file" id="cheatFile" accept=".xml,.txt,.md" style="display:none">
-<div class="muted" id="cheatState">${settings.cheat?"作弊器已装入，共 "+settings.cheat.length+" 字，开启后随每回合发送；行动以「作弊：」开头触发。":"还没装入作弊器，点上面导入你的作弊器文件。"}</div></div>
+<input type="file" id="cheatFile" accept="*/*" style="display:none">
+<div class="muted" id="cheatState">${settings.cheat?"作弊器已装入，共 "+settings.cheat.length+" 字，开启后随每回合发送；行动以「作弊：」开头触发。":"还没装入作弊器：点上面导入文件选你的作弊器；选不了就把内容粘贴到上面框里并勾开启，会自动保存。"}</div></div>
 <div class="card"><h3>联网搜索（免费）</h3>
 <div class="muted">剧情页行动区有开关：开 = 每个回合都联网搜索；关 = 只有模型需要最新信息时才自动联网。行动以「搜索：」开头必查。</div>
 <button class="btn2" onclick="toggleSearchMode();renderSettings()">${searchCfg.mode==="every"?"当前：每回合搜索（点此关闭）":"当前：模型需要时搜索（点此开启每回合）"}</button>
