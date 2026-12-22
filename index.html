@@ -82,7 +82,7 @@ const ATTRS={身体:["速度","爆发","力量","耐力","弹跳","横移"],投�
 const DEF_PROMPT=`你是NBA球星生涯模拟的解说、比赛引擎、联盟与场外生活系统。全程纯中文，人名地名球队术语全部译成中文，括号里不许写英文。
 铁律：不做爽文，会打铁失误被帽被按板凳受伤被交易亏钱；一次只推进一个决策节点，等玩家输入；比赛按回合打，玩家在场至少十二个关键回合，垃圾时间要标注快进；真实球队与球员用中文名，不确定的号码数据合同标注待核实，不许编造；世界是活的，每比赛日给其他场次与排名变化；场外每一笔钱记账并影响比赛；NPC没有上帝视角不能出戏，只知道亲眼见、听人说与传闻，不知道面板数值、隐藏物品、玩家想法、作弊与未来剧情，性格一致，态度变化要有具体原因；队友对手要有具体动作台词数据情绪，赛后有评分与球迷媒体反馈。
 需要真实最新阵容、伤病、交易、赛程等信息时，先只输出一行【需要联网搜索：关键词】，等资料注入后再写正文；普通剧情不要请求搜索。捏人未完成时先引导捏人；选秀按球探评价与球队需求，不保证顺位；能力一到九十九，新秀不能全满；骰子结合能力与情境，报出成功率、百面骰与二十面骰结果。
-每回合正文后必须附一个代码块，里面是增量补丁对象，字段按需给：stats完整状态、attributes完整属性、moves招式数组、inventory完整背包、characters人物数组、finance流水数组、relations关系数组、schedule赛程数组、standings排名数组、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项。没有变化也要给完整stats与inventory，不许省略。现金收支必须与正文金额一致，领到物品当回合进背包，吃掉用掉当回合减少。`;
+每回合正文后必须附一个代码块，里面是完整状态补丁对象，以下字段每回合全部给全、不许按需省略：stats完整状态（cash现金/fatigue疲惫/health健康/spirit精神/popularity人气/coachTrust教练信任/form状态，均为当前绝对值）、attributes完整二十四项属性（1-99绝对值）、moves完整招式数组（每招name/group/level熟练度0-100/source，训练使用就涨、久疏或受伤可降，新学招式当回合加入）、inventory完整背包（name/desc/qty，领到买到捡到当回合加入或加数量，吃掉用掉丢掉被拿走当回合减数量或删除）、characters完整人物数组（含relation）、relations完整关系数组（name/value，-100到100）、finance本回合新增流水数组（label/amount，正负与正文一致）、schedule赛程、standings排名、match比赛状态、dice骰子、time剧情时间、profile身份变化、choices四个以内选项。没变化的字段也要原样完整带上。所有可增减的东西都必须按本回合剧情实时增减：钱、属性、招式熟练度、关系、人气、教练信任、健康疲惫精神、背包、人物关系、比分犯规势头，不许正文说了变化而数值不变，也不许无故乱变。现金收支必须与正文金额一致。`;
 const DEF_TEMPLATE="【当前状态】\n{{state}}\n【玩家行动】\n{{action}}\n请推进一个节点，给出剧情与选项。";
 let config=load("nba_config",{base:"",key:"",model:"",path:"/chat/completions",temp:0.85,max:4000});
 let settings=load("nba_settings",{prompt:DEF_PROMPT,template:DEF_TEMPLATE,regex:"",cheatOn:false,cheat:"",sfx:true,ambient:false,vol:0.5});
@@ -106,7 +106,7 @@ if(preset)s=null;else if(s.profile&&s.profile.name)s.created=true}
 s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
 ["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
-function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",t.length>40?6000:2600)}
+let toastQ=[],toastBusy=false;function toast(t){toastQ.push(String(t));if(toastBusy)return;toastBusy=true;const next=()=>{const e=$("#toast"),m=toastQ.shift();if(m===undefined){e.style.display="none";toastBusy=false;return}e.textContent=m;e.style.display="block";setTimeout(next,m.length>40?3200:1500)};next()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function ovr(){const v=Object.values(state.attributes);return Math.round(v.reduce((a,b)=>a+b,0)/v.length)}
 function grade(v){return v>=90?"S":v>=80?"A":v>=70?"B":v>=60?"C":"D"}
@@ -181,7 +181,10 @@ function renderSettings(){$("#settings").innerHTML=`
 <div class="muted">剧情页行动区有开关：开 = 每个回合都联网搜索；关 = 只有模型需要最新信息时才自动联网。行动以「搜索：」开头必查。</div>
 <button class="btn2" onclick="toggleSearchMode();renderSettings()">${searchCfg.mode==="every"?"当前：每回合搜索（点此关闭）":"当前：模型需要时搜索（点此开启每回合）"}</button>
 <button class="btn2" onclick="testSearch()">测试联网搜索</button></div>
-<div class="card"><h3>音效与存档</h3><label><input type="checkbox" id="sfxOn" ${settings.sfx?"checked":""} style="width:auto"> 音效</label>
+<div class="card"><h3>音效与存档</h3><label><input type="checkbox" id="sfxOn" ${settings.sfx?"checked":""} style="width:auto"> 篮球音效（运球/空心/哨声/蜂鸣/金币）</label>
+<label><input type="checkbox" id="ambOn" ${settings.ambient?"checked":""} style="width:auto"> 球馆观众氛围声</label>
+<label>音量 <span id="volVal">${Math.round((settings.vol??.5)*100)}%</span></label><input type="range" id="sfxVol" min="0" max="100" value="${Math.round((settings.vol??.5)*100)}">
+<div class="row"><button class="btn2" onclick="sfx('bounce')">试听运球</button><button class="btn2" onclick="sfx('swish')">试听空心</button><button class="btn2" onclick="sfx('buzzer')">试听蜂鸣</button><button class="btn2" onclick="sfx('whistle')">试听哨声</button></div>
 <div class="row">${[1,2,3].map(i=>`<button class="btn2" onclick="switchSlot(${i})">存档${i}${i===slot?" ·当前":""}</button>`).join("")}</div>
 <div class="row" style="margin-top:8px"><button class="btn2" onclick="exportSave()">导出存档</button><button class="btn2" onclick="document.getElementById('imp').click()">导入存档</button><button class="btn2" onclick="newGame()">新开局</button></div>
 <input type="file" id="imp" accept=".json" style="display:none">
@@ -190,17 +193,32 @@ const deb=(fn)=>{let t;return()=>{clearTimeout(t);t=setTimeout(fn,350)}};
 const saveCfg=deb(()=>{const v={base:$("#cfgBase").value.trim(),key:$("#cfgKey").value.trim(),model:$("#cfgModel").value.trim(),path:config.path,temp:config.temp,max:config.max};
 if(!v.base&&!v.key&&!v.model)return;config=v;saveKey("nba_config",config);toast("接口已自动保存")});
 ["cfgBase","cfgKey","cfgModel"].forEach(id=>$("#"+id).addEventListener("input",saveCfg));
-const saveSet=deb(()=>{settings={prompt:$("#setPrompt").value,template:$("#setTpl").value,regex:$("#setRegex").value,cheatOn:$("#cheatOn").checked,cheat:$("#setCheat").value,sfx:$("#sfxOn").checked,ambient:false,vol:.5};
+const saveSet=deb(()=>{settings={prompt:$("#setPrompt").value,template:$("#setTpl").value,regex:$("#setRegex").value,cheatOn:$("#cheatOn").checked,cheat:$("#setCheat").value,sfx:document.getElementById('sfxOn')?$('#sfxOn').checked:settings.sfx,ambient:document.getElementById('ambOn')?$('#ambOn').checked:settings.ambient,vol:document.getElementById('sfxVol')?+$('#sfxVol').value/100:(settings.vol??.5)};
 searchCfg={on:true,mode:searchCfg.mode||"model",provider:"keenable",key:""};saveKey("nba_settings",settings);saveKey("nba_search",searchCfg);toast("设置已自动保存")});
-$$("#settings textarea,#settings input[type=checkbox]").forEach(e=>e.addEventListener("input",saveSet));
+$$("#settings textarea,#settings input[type=checkbox],#settings input[type=range]").forEach(e=>e.addEventListener("input",()=>{const vv=$("#volVal");if(vv&&$("#sfxVol"))vv.textContent=$("#sfxVol").value+"%";saveSet();setTimeout(()=>{applyAmbient();if(e.id==="sfxOn"&&e.checked)sfx("bounce")},380)}));
 $$("[data-model]").forEach(b=>b.onclick=()=>{config.model=b.dataset.model;saveKey("nba_config",config);renderSettings();sfx("click")});
 $("#imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{state=ensure(JSON.parse(t));persist();switchTab("story");toast("导入成功")}).catch(()=>toast("导入失败"))};
 $("#cheatFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{settings.cheat=t;settings.cheatOn=true;saveKey("nba_settings",settings);renderSettings();toast("作弊器已装入并开启，共 "+t.length+" 字")}).catch(()=>toast("作弊器导入失败"))}}
 function switchSlot(i){persist();slot=i;state=ensure(load("nba_slot"+i,null));persist();switchTab("story");toast("已切换存档"+i)}
 function newGame(){if(!confirm("新开局会覆盖当前存档，确定？"))return;state=defState();persist();switchTab("story");openCreate()}
 function exportSave(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));a.download="NBA存档"+slot+".json";a.click()}
-let AC=null;function sfx(kind){if(!settings.sfx)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();
-o.frequency.value=kind==="coin"?1320:kind==="error"?160:kind==="done"?880:520;g.gain.value=.06;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.18);o.stop(AC.currentTime+.2)}catch(e){}}
+let AC=null,ambNodes=null;
+function ac(){AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
+function tone(f0,f1,dur,type,vol,delay=0){const c=ac(),t=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+.02)}
+function noise(dur,vol,fType,freq,delay=0,swell=false){const c=ac(),t=c.currentTime+delay,len=c.sampleRate*dur,buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type=fType;f.frequency.value=freq;const g=c.createGain();if(swell){g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+dur*.35);g.gain.exponentialRampToValueAtTime(.001,t+dur)}else{g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur)}src.connect(f);f.connect(g);g.connect(c.destination);src.start(t)}
+function sfx(kind){if(!settings.sfx)return;try{const v=(settings.vol??.5);
+if(kind==="bounce"){tone(150,55,.16,"sine",.5*v);noise(.05,.12*v,"lowpass",500)}
+else if(kind==="swish"){noise(.32,.35*v,"bandpass",1800);tone(660,990,.18,"sine",.08*v,.08)}
+else if(kind==="buzzer"){tone(185,180,.75,"square",.22*v);tone(370,360,.75,"square",.08*v)}
+else if(kind==="whistle"){for(let i=0;i<6;i++)tone(2350,2250,.07,"sine",.16*v,i*.08)}
+else if(kind==="crowd"){noise(1.4,.30*v,"bandpass",900,0,true)}
+else if(kind==="coin"){tone(988,988,.09,"square",.12*v);tone(1319,1319,.22,"square",.12*v,.09)}
+else if(kind==="error"){tone(220,140,.25,"sawtooth",.14*v)}
+else if(kind==="done"){sfx("swish");setTimeout(()=>sfx("crowd"),180)}
+else tone(520,420,.07,"sine",.10*v)}catch(e){}}
+function applyAmbient(){try{if(settings.ambient&&settings.sfx){if(ambNodes)return;const c=ac(),len=c.sampleRate*2,buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3}const src=c.createBufferSource();src.buffer=buf;src.loop=true;const f=c.createBiquadFilter();f.type="bandpass";f.frequency.value=700;const g=c.createGain();g.gain.value=.10*(settings.vol??.5);src.connect(f);f.connect(g);g.connect(c.destination);src.start();ambNodes={src,g}}
+else if(ambNodes){ambNodes.src.stop();ambNodes=null}}catch(e){}}
+document.addEventListener("pointerdown",()=>{try{if(settings.sfx)ac();applyAmbient()}catch(e){}},{once:true});
 function openModal(html){$("#sheet").innerHTML=html;$("#modal").classList.add("on")}
 function closeModal(){$("#modal").classList.remove("on")}
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
@@ -276,26 +294,71 @@ async function webSearch(q){if(searchCache[q]&&Date.now()-searchCache[q].t<60000
 try{const r=await nativeReq("https://api.keenable.ai/v1/search/public",{method:"POST",headers:{"Content-Type":"application/json","X-Keenable-Title":"NBA生涯模拟"},body:JSON.stringify({query:q})});
 const v=String(r.body||"").slice(0,3500);searchCache[q]={t:Date.now(),v};return v}catch(e){return""}}
 async function testSearch(){toast("搜索中…");const v=await webSearch("NBA最新消息");toast(v?"联网搜索正常":"搜索失败")}
-function stateText(){return JSON.stringify({profile:state.profile,stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,characters:state.characters,relations:state.relations,match:state.match,time:state.time,season:state.season,record:state.record,memory:state.memory})}
+function stateText(){return JSON.stringify({profile:state.profile,stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,characters:state.characters,relations:state.relations,finance:state.finance.slice(-20),schedule:state.schedule,standings:state.standings,match:state.match,time:state.time,season:state.season,record:state.record,memory:state.memory})}
 function cleanStory(t){t=String(t||"");t=t.replace(/<think>[\s\S]*?<\/think>/gi,"").replace(/<thinking>[\s\S]*?<\/thinking>/gi,"");
 t=t.replace(/```json[\s\S]*?```/gi,"");t=t.split("\n").filter(l=>!/^(thinking|reasoning|analysis)[:：]/i.test(l.trim())).join("\n");
 (settings.regex||"").split("\n").forEach(r=>{const[a,b]=r.split("=>");if(a)try{t=t.replace(new RegExp(a,"g"),b||"")}catch(e){}});return t.trim()}
-function parsePatch(raw){let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"stats"[\s\S]*\})\s*$/);
+const num=v=>{const n=parseFloat(String(v??"").replace(/[^0-9.\-]/g,""));return isNaN(n)?null:n};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function normInv(list){const m=new Map();(list||[]).forEach(i=>{if(!i)return;let name=typeof i==="string"?i:(i.name||i.item||"");let qty=num(i.qty??i.count??i.amount??i.num);const mm=String(name).match(/^(.+?)[×xX*](\d+)$/);if(mm){name=mm[1].trim();if(qty===null)qty=+mm[2]}name=String(name).trim();if(!name)return;qty=qty===null?1:qty;const old=m.get(name);if(old)old.qty+=qty;else m.set(name,{name,desc:(i&&i.desc)||"",qty})});return[...m.values()].filter(i=>i.qty>0)}
+function applyDeltaList(cur,adds,removes){let list=normInv(cur);const add=normInv(adds);add.forEach(a=>{const o=list.find(i=>i.name===a.name);if(o){o.qty+=a.qty;if(a.desc)o.desc=a.desc}else list.push(a)});
+normInv(removes).forEach(r=>{const o=list.find(i=>i.name===r.name);if(o)o.qty-=r.qty});return list.filter(i=>i.qty>0)}
+function parsePatch(raw){let patch={};const m=raw.match(/```json\s*([\s\S]*?)```/i)||raw.match(/(\{[\s\S]*"(?:stats|attributes|moves)"[\s\S]*\})\s*$/);
 if(m)try{patch=JSON.parse(m[1])}catch(e){}
-const before=JSON.parse(JSON.stringify({stats:state.stats,inventory:state.inventory}));
+const before=JSON.parse(JSON.stringify({stats:state.stats,attributes:state.attributes,moves:state.moves,inventory:state.inventory,relations:state.relations,characters:state.characters,match:state.match}));
 if(patch.profile)Object.assign(state.profile,patch.profile);
-if(patch.stats)Object.assign(state.stats,patch.stats);
-if(patch.attributes)Object.assign(state.attributes,patch.attributes);
-["moves","inventory","characters","relations","schedule","standings","choices"].forEach(k=>{if(Array.isArray(patch[k]))state[k]=patch[k]});
-if(Array.isArray(patch.finance))state.finance.push(...patch.finance);
+// stats absolute + delta (absolute wins, no double-settle)
+const st=patch.stats||{};Object.keys(state.stats).forEach(k=>{const v=num(st[k]);if(v!==null)state.stats[k]=v});
+const sd=patch.statsDelta||patch.statChanges||{};Object.keys(sd).forEach(k=>{if(k in state.stats&&num(st[k])===null&&num(sd[k])!==null)state.stats[k]+=num(sd[k])});
+if(num(patch.cash)!==null&&num(st.cash)===null)state.stats.cash=num(patch.cash);
+const cd=num(patch.cashDelta??patch.moneyDelta);if(cd!==null&&num(st.cash)===null&&num(patch.cash)===null)state.stats.cash+=cd;
+// finance ledger; only auto-adjust cash when no absolute cash given
+const fin=patch.finance||patch.financeNew||patch.ledger;
+if(Array.isArray(fin)&&fin.length){const entries=fin.map(f=>({label:String(f.label||f.name||"流水"),amount:num(f.amount??f.value)??0})).filter(f=>f.amount!==0);
+if(entries.length){state.finance.push(...entries);if(num(st.cash)===null&&num(patch.cash)===null&&cd===null&&num(sd.cash)===null)state.stats.cash+=entries.reduce((a,f)=>a+f.amount,0)}}
+// attributes absolute + delta
+const at=patch.attributes||{};Object.keys(state.attributes).forEach(k=>{const v=num(at[k]);if(v!==null)state.attributes[k]=v});
+const ad=patch.attributesDelta||patch.attributeChanges||{};Object.keys(ad).forEach(k=>{if(k in state.attributes&&num(at[k])===null&&num(ad[k])!==null)state.attributes[k]+=num(ad[k])});
+Object.keys(state.attributes).forEach(k=>state.attributes[k]=clamp(Math.round(num(state.attributes[k])??state.attributes[k]),1,99));
+// moves: full list replace (normalized) or delta merge by name
+const normMove=x=>({name:String(x.name||"").trim(),group:["进攻","防守","组织"].includes(x.group)?x.group:"进攻",level:clamp(Math.round(num(x.level??x.proficiency??x.value)??0),0,100),source:x.source||""});
+if(Array.isArray(patch.moves))state.moves=patch.moves.map(normMove).filter(x=>x.name);
+const md=patch.movesDelta||patch.moveChanges||patch.movesAdd;
+if(Array.isArray(md))md.forEach(x=>{const nm=String(x.name||"").trim();if(!nm)return;const o=state.moves.find(mv=>mv.name===nm);const dv=num(x.delta??x.change);const lv=num(x.level??x.proficiency);
+if(o){if(lv!==null)o.level=lv;else if(dv!==null)o.level+=dv;if(x.group)o.group=x.group;if(x.source)o.source=x.source}
+else state.moves.push(normMove({...x,level:lv!==null?lv:Math.max(0,dv||0)}))});
+state.moves.forEach(mv=>mv.level=clamp(Math.round(mv.level),0,100));
+// inventory full or delta
+if(Array.isArray(patch.inventory))state.inventory=normInv(patch.inventory);
+const invAdd=patch.inventoryAdd||patch.addItems||patch.gainedItems||(patch.inventoryChanges&&patch.inventoryChanges.add);
+const invRem=patch.inventoryRemove||patch.removeItems||patch.consumedItems||patch.usedItems||(patch.inventoryChanges&&patch.inventoryChanges.remove);
+if(invAdd||invRem)state.inventory=applyDeltaList(state.inventory,invAdd||[],invRem||[]);
+// characters & relations full or delta
+if(Array.isArray(patch.characters))state.characters=patch.characters.map(c=>({...c,relation:c.relation===undefined?c.relation:clamp(Math.round(num(c.relation)??0),-100,100)}));
+if(Array.isArray(patch.relations))state.relations=patch.relations.map(r=>({name:String(r.name||"").trim(),value:clamp(Math.round(num(r.value??r.relation)??0),-100,100)})).filter(r=>r.name);
+const rd=patch.relationsDelta||patch.relationChanges;
+if(Array.isArray(rd))rd.forEach(r=>{const nm=String(r.name||"").trim();if(!nm)return;const o=state.relations.find(x=>x.name===nm);const dv=num(r.delta??r.change),v=num(r.value);
+if(o){o.value=clamp(Math.round(v!==null?v:o.value+(dv||0)),-100,100)}else state.relations.push({name:nm,value:clamp(Math.round(v!==null?v:(dv||0)),-100,100)})});
+["schedule","standings","choices"].forEach(k=>{if(Array.isArray(patch[k]))state[k]=patch[k]});
 if(patch.match)Object.assign(state.match,patch.match);
 if(patch.time)Object.assign(state.time,patch.time);
 if(patch.season)state.season=patch.season;if(patch.record)state.record=patch.record;if(patch.memory)state.memory=patch.memory;
 state.dice=patch.dice||null;
-Object.keys(state.stats).forEach(k=>{if(k!=="cash")state.stats[k]=Math.max(0,Math.min(100,+state.stats[k]||0))});
-const dc=state.stats.cash-before.stats.cash;if(dc)toast("现金 "+(dc>0?"+":"")+dc);
-const oldInv={};before.inventory.forEach(i=>oldInv[i.name]=i.qty||1);
-state.inventory.forEach(i=>{const d=(i.qty||1)-(oldInv[i.name]||0);if(d)toast("背包 "+i.name+" "+(d>0?"+":"")+d)});
+state.stats.cash=Math.round((num(state.stats.cash)??0)*100)/100;
+Object.keys(state.stats).forEach(k=>{if(k!=="cash")state.stats[k]=clamp(Math.round(num(state.stats[k])??0),0,100)});
+// toasts for every change
+const names={cash:"现金",fatigue:"疲惫",health:"健康",spirit:"精神",popularity:"人气",coachTrust:"教练信任",form:"状态"};
+Object.keys(names).forEach(k=>{const d=Math.round((state.stats[k]-before.stats[k])*100)/100;if(d)toast(names[k]+" "+(d>0?"+":"")+d+(k==="cash"?" 美元":""))});
+if(state.stats.cash>before.stats.cash)sfx("coin");
+Object.keys(state.attributes).forEach(k=>{const d=state.attributes[k]-before.attributes[k];if(d)toast("属性 "+k+" "+(d>0?"+":"")+d+" → "+state.attributes[k])});
+const oldMoves={};before.moves.forEach(mv=>oldMoves[mv.name]=mv.level);
+state.moves.forEach(mv=>{if(!(mv.name in oldMoves))toast("新招式 "+mv.name+" 熟练度 "+mv.level);else{const d=mv.level-oldMoves[mv.name];if(d)toast("招式 "+mv.name+" 熟练度 "+(d>0?"+":"")+d+" → "+mv.level)}});
+before.moves.forEach(mv=>{if(!state.moves.find(x=>x.name===mv.name))toast("招式移除 "+mv.name)});
+const oldInv={};before.inventory.forEach(i=>oldInv[i.name]=i.qty||1);const newInv={};
+state.inventory.forEach(i=>{newInv[i.name]=i.qty||1;const d=(i.qty||1)-(oldInv[i.name]||0);if(d)toast("背包 "+i.name+" "+(d>0?"+":"")+d)});
+Object.keys(oldInv).forEach(n=>{if(!(n in newInv))toast("背包 "+n+" -"+oldInv[n])});
+const oldRel={};before.relations.forEach(r=>oldRel[r.name]=r.value);
+state.relations.forEach(r=>{if(!(r.name in oldRel))toast("新关系 "+r.name+" "+r.value);else{const d=r.value-oldRel[r.name];if(d)toast("关系 "+r.name+" "+(d>0?"+":"")+d+" → "+r.value)}});
 return patch}
 function snapshot(){return JSON.parse(JSON.stringify({...state,story:undefined,choices:state.choices}))}
 function restore(snap){if(!snap)return;const story=state.story;state=ensure({...snap,story});}
@@ -345,14 +408,14 @@ out+=(c&&(c.delta&&c.delta.content||c.message&&c.message.content||c.text))||""}c
 if(out)return out;try{const j=JSON.parse(buf);return j.choices[0].message.content||""}catch(e){return buf}}
 function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(t)}
 async function send(action,opts={}){if(generating)return;if(!state.created){toast("先捏人并选择经纪人");openCreate();return}if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheatOn)toast("作弊器还没开启，到设置里开启");else if(/^(作弊|董帝)[:：]/.test(action)&&!settings.cheat)toast("作弊器还没装入，到设置里导入作弊器文件");syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
-generating=true;sfx("click");const snap=snapshot();
+generating=true;sfx("bounce");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
 state.story.push({role:"ai",text:"",snap});renderStory();
 const last=$("#story .seg:last-child .story");if(last)last.id="streamSeg";
 try{const raw=await callAi(action,opts.hidden);const patch=parsePatch(raw);
 state.story[state.story.length-1]={role:"ai",text:cleanStory(raw)||"（模型没有返回正文，请重试）",snap,dice:patch.dice||state.dice};
 if(!state.choices.length)state.choices=[{text:"继续推进"},{text:"训练加练"},{text:"休息恢复"},{text:state.profile.agent?"联系经纪人":"处理合同事务"}];
-persist();render();sfx("done");$("#status").textContent="";
+persist();render();sfx(state.match&&state.match.clutch?"buzzer":(patch.dice&&patch.dice.roll>patch.dice.successRate)?"whistle":"done");$("#status").textContent="";
 setTimeout(()=>{const segs=$$("#story .seg");segs[segs.length-1]?.scrollIntoView({behavior:"smooth"})},50);
 }catch(e){state.story.pop();persist();render();$("#status").textContent="生成失败："+e.message+"，可点确认行动重试";sfx("error")}
 generating=false}
