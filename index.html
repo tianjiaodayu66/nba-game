@@ -106,7 +106,7 @@ choices:[{text:"握住家人的手，平静等待",tag:"心态"},{text:"低头�
 function ensure(s){const d=defState();s=Object.assign(d,s||{});s.profile=Object.assign(d.profile,s.profile||{});s.stats=Object.assign(d.stats,s.stats||{});s.attributes=Object.assign(d.attributes,s.attributes||{});s.match=Object.assign(d.match,s.match||{});s.time=Object.assign(d.time,s.time||{});
 ["moves","inventory","characters","finance","relations","schedule","standings","story","choices"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=d[k]});return s}
 function persist(){saveKey("nba_slot"+slot,state);localStorage.setItem("nba_slot",slot);try{window.AndroidSave&&AndroidSave.save("当前存档",JSON.stringify({slot}))}catch(e){}}
-function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2600)}
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",t.length>40?6000:2600)}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function ovr(){const v=Object.values(state.attributes);return Math.round(v.reduce((a,b)=>a+b,0)/v.length)}
 function grade(v){return v>=90?"S":v>=80?"A":v>=70?"B":v>=60?"C":"D"}
@@ -165,7 +165,7 @@ function renderSettings(){$("#settings").innerHTML=`
 <label>密钥</label><input id="cfgKey" type="password" value="${esc(config.key)}">
 <label>当前模型</label><input id="cfgModel" value="${esc(config.model)}">
 <div class="row"><button class="btn2" onclick="fetchModels()">获取模型列表</button><button class="btn2" onclick="testApi()">测试连接</button></div>
-<div id="modelList">${models.slice(0,30).map(m=>{const[l,c]=mic(m);return `<button class="model ${m===config.model?"on":""}" data-model="${esc(m)}"><span class="mic" style="background:${c}">${l}</span><span>${esc(m)}</span></button>`}).join("")}</div></div>
+<div id="apiMsg" class="muted" style="white-space:pre-wrap;word-break:break-all;margin:8px 0">${esc(window.__apiMsg||"")}</div><div id="modelList">${models.slice(0,30).map(m=>{const[l,c]=mic(m);return `<button class="model ${m===config.model?"on":""}" data-model="${esc(m)}"><span class="mic" style="background:${c}">${l}</span><span>${esc(m)}</span></button>`}).join("")}</div></div>
 <div class="card"><h3>提示词 / 模板 / 正则 / 作弊器</h3>
 <label>系统提示词</label><textarea id="setPrompt" rows="7">${esc(settings.prompt)}</textarea>
 <label>消息模板（可用 {{state}} {{action}}）</label><textarea id="setTpl" rows="3">${esc(settings.template)}</textarea>
@@ -206,11 +206,46 @@ function randomPlayer(){const names=["陈野","赵一鸣","周子昂","吴凯","
 state.profile.name=names[Math.floor(Math.random()*names.length)];state.profile.position=pos[Math.floor(Math.random()*pos.length)];
 state.profile.number=1+Math.floor(Math.random()*55);Object.keys(state.attributes).forEach(k=>state.attributes[k]=58+Math.floor(Math.random()*30));
 persist();render();toast("随机预设完成")}
-async function nativeReq(url,opts){if(window.AndroidHttp&&AndroidHttp.request){const r=await AndroidHttp.request(url,opts.method||"GET",JSON.stringify(opts.headers||{}),opts.body||"");
-return typeof r==="string"?JSON.parse(r):r}const r=await fetch(url,opts);return{status:r.status,body:await r.text()}}
-async function fetchModels(){try{toast("获取模型中…");const r=await nativeReq(config.base.replace(/\/$/,"")+"/models",{headers:{Authorization:"Bearer "+config.key}});
-const j=JSON.parse(r.body);models=(j.data||[]).map(x=>x.id||x).filter(Boolean);saveKey("nba_models",models);renderSettings();toast("拿到"+models.length+"个模型")}catch(e){toast("获取失败，检查地址密钥");sfx("error")}}
-async function testApi(){try{const r=await nativeReq(config.base.replace(/\/$/,"")+"/models",{headers:{Authorization:"Bearer "+config.key}});toast(r.status<400?"连接正常":"连接失败 "+r.status)}catch(e){toast("连接失败")}}
+function normBase(b){b=String(b||"").trim().replace(/\s+/g,"");if(b&&!/^https?:\/\//i.test(b))b="https://"+b;
+b=b.replace(/\/+$/,"");b=b.replace(/\/chat\/completions$/i,"").replace(/\/models$/i,"").replace(/\/+$/,"");return b}
+function syncConfig(){const b=$("#cfgBase"),k=$("#cfgKey"),m=$("#cfgModel");
+if(b)config.base=normBase(b.value);else config.base=normBase(config.base);
+if(k)config.key=k.value.trim();if(m)config.model=m.value.trim();
+if(!config.path)config.path="/chat/completions";if(!String(config.path).startsWith("/"))config.path="/"+config.path;
+if(config.base||config.key||config.model)saveKey("nba_config",config);return config}
+function apiMsg(t){window.__apiMsg=t;const e=$("#apiMsg");if(e)e.textContent=t;toast(t)}
+function authHeaders(extra){const h=Object.assign({},extra||{});if(config.key)h.Authorization="Bearer "+config.key;return h}
+let __cbSeq=0;const __cbs={},__streamCbs={};
+window.__nativeDone=function(id,status,text){const cb=__cbs[id];delete __cbs[id];delete __streamCbs[id];if(cb)cb(status,text)};
+window.__nativeChunk=function(id,text){const c=__streamCbs[id];if(c)c(text)};
+function nativeReq(url,opts){opts=opts||{};return new Promise((resolve,reject)=>{
+let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(new Error("请求超时"))}},opts.timeout||60000);
+const ok=v=>{if(!done){done=true;clearTimeout(timer);resolve(v)}};
+const bad=e=>{if(!done){done=true;clearTimeout(timer);reject(e)}};
+if(window.AndroidHttp&&AndroidHttp.request){const id="cb"+(++__cbSeq);
+__cbs[id]=(status,text)=>{if(status===0)bad(new Error(text||"网络请求失败"));else ok({status,body:text})};
+try{AndroidHttp.request(id,opts.method||"GET",url,JSON.stringify(opts.headers||{}),opts.body||"")}
+catch(e){delete __cbs[id];bad(e)}}
+else{fetch(url,{method:opts.method||"GET",headers:opts.headers||{},body:opts.body||undefined})
+.then(async r=>ok({status:r.status,body:await r.text()})).catch(bad)}})}
+function parseModels(body){let j;try{j=JSON.parse(body)}catch(e){throw new Error("接口返回的不是模型列表："+String(body||"").slice(0,200))}
+const arr=Array.isArray(j)?j:(j.data||j.models||j.result||[]);
+return arr.map(x=>typeof x==="string"?x:(x.id||x.name||x.model)).filter(Boolean)}
+async function fetchModels(){syncConfig();
+if(!config.base){apiMsg("先填接口地址，例如 https://…/v1");return}
+try{apiMsg("获取模型中… "+config.base+"/models");
+const r=await nativeReq(config.base+"/models",{headers:authHeaders({Accept:"application/json"}),timeout:30000});
+if(r.status<200||r.status>=300)throw new Error("接口返回 "+r.status+"："+String(r.body||"").slice(0,300));
+models=parseModels(r.body);
+if(!models.length)throw new Error("接口通了，但没返回模型："+String(r.body||"").slice(0,200));
+saveKey("nba_models",models);window.__apiMsg="拿到 "+models.length+" 个模型，点下面任意一个选用";renderSettings();toast(window.__apiMsg)}
+catch(e){apiMsg("获取失败："+(e.message||e));sfx("error")}}
+async function testApi(){syncConfig();if(!config.base){apiMsg("先填接口地址");return}
+try{apiMsg("测试中… "+config.base+"/models");
+const r=await nativeReq(config.base+"/models",{headers:authHeaders({Accept:"application/json"}),timeout:30000});
+if(r.status>=200&&r.status<300){const n=parseModels(r.body).length;apiMsg("连接正常，拿到 "+n+" 个模型")}
+else apiMsg("连接失败 "+r.status+"："+String(r.body||"").slice(0,300))}
+catch(e){apiMsg("连接失败："+(e.message||e));sfx("error")}}
 const searchCache={};
 async function webSearch(q){if(searchCache[q]&&Date.now()-searchCache[q].t<600000)return searchCache[q].v;
 try{const r=await nativeReq("https://api.keenable.ai/v1/search/public",{method:"POST",headers:{"Content-Type":"application/json","X-Keenable-Title":"NBA生涯模拟"},body:JSON.stringify({query:q})});
@@ -248,29 +283,33 @@ const sys=settings.prompt+"\n"+DEF_PROMPT+(settings.cheatOn&&settings.cheat?"\n�
 const user=settings.template.replace("{{state}}",stateText()).replace("{{action}}",action)+extra;
 const hist=state.story.slice(-12).map(g=>({role:g.role==="me"?"user":"assistant",content:g.text.slice(0,1500)}));
 const msgs=[{role:"system",content:sys},...hist,{role:"user",content:user}];
-const url=config.base.replace(/\/$/,"")+(config.path||"/chat/completions");
+syncConfig();const url=normBase(config.base)+(config.path||"/chat/completions");
 const body=JSON.stringify({model:config.model,messages:msgs,temperature:config.temp,max_tokens:config.max,stream:true});
 let raw="",t0=Date.now();
 const timer=setInterval(()=>{$("#status").textContent="AI推演中… "+Math.round((Date.now()-t0)/1000)+"秒 · 已收"+raw.length+"字"},500);
 try{
 if(window.AndroidHttp&&AndroidHttp.requestStream){
-raw=await new Promise((res,rej)=>{window.__nbaChunks="";window.__nativeChunk=c=>{window.__nbaChunks+=c;const t=extractStream(window.__nbaChunks);showStream(t)};
-window.__nativeDone=()=>res(extractStream(window.__nbaChunks));window.__nativeError=e=>rej(new Error(e));
-AndroidHttp.requestStream(url,"POST",JSON.stringify({"Content-Type":"application/json",Authorization:"Bearer "+config.key}),body)});
+raw=await new Promise((res,rej)=>{let buf="";const id="st"+(++__cbSeq);
+__streamCbs[id]=c=>{buf+=c;showStream(extractStream(buf))};
+__cbs[id]=(status,text)=>{if(status===0)rej(new Error(text||"网络请求失败"));
+else if(status<200||status>=300)rej(new Error("接口返回 "+status+"："+String(text||buf).slice(0,300)));
+else res(extractStream(buf||text||""))};
+try{AndroidHttp.requestStream(id,url,JSON.stringify(authHeaders({"Content-Type":"application/json",Accept:"text/event-stream"})),body)}
+catch(e){delete __cbs[id];delete __streamCbs[id];rej(e)}});
 }else{
-const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key},body});
+const r=await fetch(url,{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),body});
 if(!r.ok)throw new Error("接口"+r.status);
 if(r.body&&r.body.getReader){const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
 while(true){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});raw=extractStream(buf);showStream(raw)}}
 else raw=extractStream(await r.text())}
 }catch(e){
-const r=await nativeReq(url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key},body:JSON.stringify({model:config.model,messages:msgs,temperature:config.temp,max_tokens:Math.max(6000,config.max)})});
+const r=await nativeReq(url,{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),body:JSON.stringify({model:config.model,messages:msgs,temperature:config.temp,max_tokens:Math.max(6000,config.max)})});
 raw=extractStream(r.body)}
 finally{clearInterval(timer)}
 if(raw.includes("【需要联网搜索：")&&searchCfg.on){const q=(raw.match(/【需要联网搜索：([^】]+)】/)||[])[1];
 if(q){$("#status").textContent="正在联网搜索中… "+q;const r=await webSearch(q);
 return callAi(action+"\n【联网资料】\n"+r,true)}}
-if(!cleanStory(raw)){const r=await nativeReq(url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key},
+if(!cleanStory(raw)){const r=await nativeReq(url,{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),
 body:JSON.stringify({model:config.model,messages:[...msgs,{role:"user",content:"直接输出正文，不要思考过程"}],max_tokens:6000})});raw=extractStream(r.body)}
 return raw}
 function extractStream(buf){let out="";String(buf).split("\n").forEach(l=>{l=l.trim();if(l.startsWith("data:"))l=l.slice(5).trim();
@@ -278,7 +317,7 @@ if(!l||l==="[DONE]")return;try{const j=JSON.parse(l);const c=j.choices&&j.choice
 out+=(c&&(c.delta&&c.delta.content||c.message&&c.message.content||c.text))||""}catch(e){}});
 if(out)return out;try{const j=JSON.parse(buf);return j.choices[0].message.content||""}catch(e){return buf}}
 function showStream(t){const el=$("#streamSeg");if(el)el.textContent=cleanStory(t)}
-async function send(action,opts={}){if(generating)return;if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
+async function send(action,opts={}){if(generating)return;syncConfig();if(!config.base||!config.model){toast("先到设置填接口地址和模型");switchTab("settings");return}
 generating=true;sfx("click");const snap=snapshot();
 if(!opts.hidden&&!opts.retry){state.story.push({role:"me",text:action,snap});renderStory()}
 state.story.push({role:"ai",text:"",snap});renderStory();
