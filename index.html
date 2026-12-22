@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NBA球星生涯模拟器</title>
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NBA球星生涯模拟器</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;padding:0;background:#0b1220;color:#e8eef9;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 body{padding-bottom:72px}.num{font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,monospace}
@@ -23,7 +23,10 @@ main{padding:12px 14px;max-width:760px;margin:0 auto}
 .seg .tools{margin-top:6px}.tools button{background:none;border:1px solid #22314d;color:#8fa3c4;border-radius:7px;padding:4px 9px;font-size:12px;margin-right:6px}
 .choice{display:block;width:100%;text-align:left;background:#0e1830;color:#e8eef9;border:1px solid #22314d;border-left:5px solid #c8772c;border-radius:11px;padding:13px;margin:9px 0;font-size:15px;line-height:1.5;min-height:48px}
 .choice:active{background:#7a2d1d}.choice .tag{float:right;color:#e6c36b;font-size:12px}
-input,textarea,select{width:100%;background:#0e1830;color:#e8eef9;border:1px solid #22314d;border-radius:10px;padding:11px;font-size:15px;margin:5px 0 10px}
+input,textarea,select{width:100%;background:#16233f;color:#ffffff;-webkit-text-fill-color:#ffffff;caret-color:#e6c36b;opacity:1;border:1px solid #3d5878;border-radius:10px;padding:11px;font-size:16px;line-height:1.5;margin:5px 0 10px;color-scheme:dark}
+input::placeholder,textarea::placeholder{color:#8fa3c4;-webkit-text-fill-color:#8fa3c4;opacity:1}
+input:focus,textarea:focus,select:focus{outline:2px solid #c8772c;background:#1c2c4e;color:#ffffff;-webkit-text-fill-color:#ffffff}
+#free{min-height:58px;position:relative;z-index:2}
 label{font-size:12px;color:#8fa3c4}.btn{background:#c1271b;color:#fff;border:0;border-radius:11px;padding:13px 16px;font-size:15px;font-weight:800;min-height:48px;width:100%}
 .btn2{background:#131e33;color:#e8eef9;border:1px solid #22314d;border-radius:11px;padding:11px;font-size:14px;min-height:44px}
 .row{display:flex;gap:8px}.row>*{flex:1}.chips{display:flex;gap:7px;overflow-x:auto;padding:8px 0}.chip{white-space:nowrap;background:#131e33;border:1px solid #22314d;color:#e8eef9;border-radius:99px;padding:8px 12px;font-size:13px}
